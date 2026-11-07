@@ -3,7 +3,7 @@ import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from "reac
 import { request } from "../api";
 import { useThemeStyles } from "../styles";
 
-export function UserSettingsModal({ visible, apiUrl, token, user, theme, onThemeChange, onUserChange, onChangeApi, onLogout, onClearCache, onClose, appVersion = "1.0.0" }) {
+export function UserSettingsModal({ visible, apiUrl, token, user, theme, onThemeChange, onUserChange, onLogout, onClearCache, onClose, appVersion = "1.0.0" }) {
   const styles = useThemeStyles();
   const [name, setName] = useState(user?.name || "");
   const [email, setEmail] = useState(user?.email || "");
@@ -83,7 +83,6 @@ export function UserSettingsModal({ visible, apiUrl, token, user, theme, onTheme
         <Text style={styles.settingsHint}>Version {appVersion}</Text>
         <Text style={styles.settingsHint}>Pour assistance, contactez votre administrateur.</Text>
         {status ? <Text style={styles.settingsStatus}>{status}</Text> : null}
-        {user?.role === "admin" && <Pressable onPress={onChangeApi} style={styles.settingsAction}><Text style={styles.settingsActionText}>Avancé · Changer l’adresse API</Text></Pressable>}
         <View style={styles.modalActions}><Pressable onPress={confirmLogout} style={styles.logoutButton}><Text style={styles.logoutButtonText}>Se déconnecter</Text></Pressable></View>
       </ScrollView>
     </View></View>

@@ -7,11 +7,6 @@
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "scheme": "ozotoo-invoice",
-    "splash": {
-      "image": "./assets/ozotoo-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#FFFFFF"
-    },
     "android": {
       "package": "com.facturation.mobile",
       "softwareKeyboardLayoutMode": "resize",
@@ -34,7 +29,8 @@
     },
     "owner": "tomtaylor-kbg",
     "plugins": [
-      "expo-sqlite"
+      "expo-sqlite",
+      "expo-secure-store"
     ],
     "updates": {
       "url": "https://u.expo.dev/11c6a5bd-77eb-45f5-b6c8-e771e82a2953"

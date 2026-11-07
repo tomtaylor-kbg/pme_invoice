@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { formatAmount, request } from "../api";
-import { invoiceStatusLabels, Loading } from "../components/Common";
+import { getInvoicePaymentStatus, invoiceStatusLabels, Loading } from "../components/Common";
 import { useThemeStyles } from "../styles";
 
 function formatDate(value) {
@@ -35,8 +35,9 @@ export function InvoiceDetailScreen({ apiUrl, token, invoiceId, onBack }) {
   if (!invoice && !error) return <Loading />;
   if (error) return <ScrollView contentContainerStyle={styles.content}><Pressable onPress={onBack} style={styles.backButton}><Text style={styles.backText}>‹ Retour</Text></Pressable><Text style={styles.error}>{error}</Text></ScrollView>;
   const clientName = invoice.client?.displayName || invoice.client?.company || "Client non renseigné";
-  const status = invoiceStatusLabels[invoice.status] || invoice.status || "—";
-  const paid = invoice.status === "paid" || Number(invoice.balanceDue || 0) === 0;
+  const paymentStatus = getInvoicePaymentStatus(invoice);
+  const status = invoiceStatusLabels[paymentStatus] || paymentStatus || "—";
+  const paid = paymentStatus === "paid";
   return <ScrollView contentContainerStyle={styles.content}>
     <View style={styles.invoiceDetailShell}>
       <View style={styles.invoiceDetailHeader}><Pressable onPress={onBack} style={styles.invoiceDetailBack} accessibilityLabel="Retour aux factures"><Ionicons name="arrow-back" size={21} color="#a3aebf" /></Pressable><Text style={styles.invoiceDetailHeaderTitle}>{invoice.number || "Facture"}</Text><Pressable style={styles.invoiceDetailMenu} accessibilityLabel="Options de la facture"><Text style={styles.invoiceDetailMenuText}>⋮</Text></Pressable></View>
