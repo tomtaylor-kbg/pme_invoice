@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useWorkspace } from "../WorkspaceProvider";
 import { OverlayActionButton, OverlayDialog, OverlaySaveIcon, SectionHeader } from "../ui";
 
-const roleLabels = { admin: "Administrateur", director: "Directeur", receptionist: "Réceptionniste", accountant: "Comptable", order_manager: "Gestionnaire des commandes", order_operator: "Opérateur de commande" };
+const roleLabels = { admin: "Administrateur", director: "Directeur", receptionist: "Réceptionniste", accountant: "Comptable", cashier: "Caissier", order_manager: "Gestionnaire des commandes", order_operator: "Opérateur de commande" };
 const statusLabels = { active: "Actif", inactive: "Inactif" };
 
 export function UsersPage() {
@@ -148,6 +148,7 @@ export function UsersPage() {
               <option value="director">Directeur</option>
               <option value="receptionist">Réceptionniste</option>
               <option value="accountant">Comptable</option>
+              <option value="cashier">Caissier</option>
             </select>
           </label>
           <label>

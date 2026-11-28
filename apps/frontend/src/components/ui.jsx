@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { NavLink } from "react-router-dom";
 import {
   slug,
   money,
@@ -35,6 +36,17 @@ export function SectionHeader({ title, buttonLabel, onButtonClick }) {
       ) : null}
     </div>
   );
+}
+
+export function CashSubtabs() {
+  const tabs = [
+    ["/cash", "Sorties de caisse"],
+    ["/cash-deposits", "Versements"],
+    ["/need-requests", "États de besoins"],
+    ["/cash-register", "Journal de caisse"],
+    ["/cash-reports", "Rapports de caisse"]
+  ];
+  return <nav className="cash-subtabs" aria-label="Navigation de la caisse">{tabs.map(([path, label]) => <NavLink key={path} to={path} end className={({ isActive }) => isActive ? "active" : ""}>{label}</NavLink>)}</nav>;
 }
 
 export function ToastViewport({ toasts, onDismiss }) {

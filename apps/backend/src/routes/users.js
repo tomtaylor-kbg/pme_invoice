@@ -5,7 +5,7 @@ const { requireRole } = require("../middleware/requireRole");
 
 function createUsersRouter({ prisma, requireAuth, requireWorkspace }) {
   const router = express.Router();
-  const allowedRoles = new Set(["order_manager", "order_operator", "admin", "director", "receptionist", "accountant"]);
+  const allowedRoles = new Set(["order_manager", "order_operator", "admin", "director", "receptionist", "accountant", "cashier"]);
   router.use(requireAuth, requireWorkspace, requireRole("admin"));
 
   async function resolveWorkspaceAssignments(req, body, fallbackRole) {
@@ -36,7 +36,7 @@ function createUsersRouter({ prisma, requireAuth, requireWorkspace }) {
       }
       const { username, name, email, role = "order_operator", status = "active", passwordHash = "" } = req.body || {};
       if (!allowedRoles.has(role)) {
-        return res.status(400).json({ message: "role must be order_manager, order_operator, admin, director, receptionist or accountant" });
+        return res.status(400).json({ message: "role must be order_manager, order_operator, admin, director, receptionist, accountant or cashier" });
       }
       if (!["active", "inactive"].includes(status)) {
         return res.status(400).json({ message: "status must be active or inactive" });
@@ -64,7 +64,7 @@ function createUsersRouter({ prisma, requireAuth, requireWorkspace }) {
       const { id } = req.params;
       const { username, name, email, role, status, passwordHash } = req.body || {};
       if (role !== undefined && !allowedRoles.has(role)) {
-        return res.status(400).json({ message: "role must be order_manager, order_operator, admin, director, receptionist or accountant" });
+        return res.status(400).json({ message: "role must be order_manager, order_operator, admin, director, receptionist, accountant or cashier" });
       }
       if (status !== undefined && !["active", "inactive"].includes(status)) {
         return res.status(400).json({ message: "status must be active or inactive" });

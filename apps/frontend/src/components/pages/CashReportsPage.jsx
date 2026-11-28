@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { getCashReportHistory, getDailyCashReport, getMonthlyCashReport } from "../../api";
 import { useWorkspace } from "../WorkspaceProvider";
-import { DataLoadingState } from "../ui";
+import { CashSubtabs, DataLoadingState } from "../ui";
 import { formatISODate, formatMoney } from "../../utils/formatters";
 import { buildCashDailyReportPrintHtml } from "../../utils/print/cashDailyReportPrint";
 import { shiftReportPeriod } from "../../utils/reportPeriods";
@@ -50,6 +50,7 @@ export function CashReportsPage() {
   const sessionRows = sessions.map((session) => ({ id: session.id, date: formatISODate(session.openedAt), operator: session.operator?.name || session.operator?.email || "—", status: session.status === "closed" ? "Clôturée" : "Ouverte", currency: session.currency || "EUR", balance: session.expectedBalance || 0 }));
 
   return <div className="page-shell cash-page">
+    <CashSubtabs />
     <header className="hero list-page-header"><div><span className="eyebrow">Finance · Lecture seule</span><h1>Rapports de caisse</h1><p>Analysez les encaissements, sorties et soldes par devise.</p></div><div className="hero-actions"><button className="secondary-button" type="button" onClick={() => setRefreshKey((current) => current + 1)} disabled={loading}>{loading ? "Actualisation…" : "Actualiser"}</button></div></header>
     <div className="page-scroll">
       <section className="panel report-toolbar"><div className="report-period-tabs" role="tablist" aria-label="Période du rapport"><button type="button" className={activePeriod === "day" ? "active" : ""} onClick={() => setActivePeriod("day")}>Journalier</button><button type="button" className={activePeriod === "month" ? "active" : ""} onClick={() => setActivePeriod("month")}>Mensuel</button></div><div className="report-period-fields">{activePeriod === "day" ? <label>Date du rapport<input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label> : <label>Mois du rapport<input type="month" value={month} onChange={(event) => setMonth(event.target.value)} /></label>}<div className="report-period-navigation" aria-label="Navigation entre les rapports"><button className="secondary-button" type="button" onClick={() => activePeriod === "day" ? setDate((current) => shiftReportPeriod(current, "day", -1)) : setMonth((current) => shiftReportPeriod(current, "month", -1))}>← Précédent</button><button className="secondary-button" type="button" onClick={() => activePeriod === "day" ? setDate((current) => shiftReportPeriod(current, "day", 1)) : setMonth((current) => shiftReportPeriod(current, "month", 1))}>Suivant →</button></div></div></section>

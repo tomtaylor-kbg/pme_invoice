@@ -60,7 +60,7 @@ function RequireRoles({ allowedRoles, children }) {
     return null;
   }
   if (!allowedRoles.includes(user?.role) && !(user?.role === "director" && allowedRoles.includes("admin"))) {
-    return <Navigate to={user?.role === "accountant" ? "/cash-reports" : ["order_manager", "order_operator"].includes(user?.role) ? "/orders" : "/dashboard"} replace />;
+    return <Navigate to={["accountant", "cashier"].includes(user?.role) ? (user?.role === "cashier" ? "/orders" : "/cash-reports") : ["order_manager", "order_operator"].includes(user?.role) ? "/orders" : "/dashboard"} replace />;
   }
   return children;
 }
@@ -74,7 +74,7 @@ function RequireSetupComplete() {
 
 function HomeRedirect() {
   const { user } = useWorkspace();
-  return <Navigate to={user?.role === "accountant" ? "/cash-reports" : ["order_manager", "order_operator"].includes(user?.role) ? "/orders" : "/dashboard"} replace />;
+  return <Navigate to={["accountant", "cashier"].includes(user?.role) ? (user?.role === "cashier" ? "/orders" : "/cash-reports") : ["order_manager", "order_operator"].includes(user?.role) ? "/orders" : "/dashboard"} replace />;
 }
 
 export function AppRoutes() {
@@ -91,15 +91,15 @@ export function AppRoutes() {
           <Route path="/clients" element={<RequireRoles allowedRoles={["admin", "receptionist", "order_manager"]}><ClientsPage /></RequireRoles>} />
           <Route path="/logs" element={<RequireRoles allowedRoles={["admin"]}><AuditLogPage /></RequireRoles>} />
           <Route path="/users" element={<RequireRoles allowedRoles={["admin"]}><UsersPage /></RequireRoles>} />
-          <Route path="/invoices" element={<RequireRoles allowedRoles={["admin", "receptionist"]}><InvoicesPage /></RequireRoles>} />
+          <Route path="/invoices" element={<RequireRoles allowedRoles={["admin", "director", "receptionist", "cashier"]}><InvoicesPage /></RequireRoles>} />
           <Route path="/proformas" element={<RequireRoles allowedRoles={["admin"]}><ProformasPage /></RequireRoles>} />
           <Route path="/delivery-notes" element={<RequireRoles allowedRoles={["admin", "receptionist", "order_manager"]}><DeliveryNotesPage /></RequireRoles>} />
           <Route path="/orders" element={<OrdersPage />} />
-          <Route path="/cash-register" element={<RequireRoles allowedRoles={["admin", "director", "receptionist"]}><CashRegisterPage /></RequireRoles>} />
-          <Route path="/cash-reports" element={<RequireRoles allowedRoles={["admin", "receptionist", "accountant"]}><CashReportsPage /></RequireRoles>} />
-          <Route path="/cash" element={<RequireRoles allowedRoles={["admin", "director", "receptionist"]}><CashDisbursementsPage /></RequireRoles>} />
-          <Route path="/cash-deposits" element={<RequireRoles allowedRoles={["admin", "receptionist"]}><CashDepositsPage /></RequireRoles>} />
-          <Route path="/need-requests" element={<RequireRoles allowedRoles={["admin", "director", "receptionist"]}><NeedRequestsPage /></RequireRoles>} />
+          <Route path="/cash-register" element={<RequireRoles allowedRoles={["admin", "director", "accountant", "cashier"]}><CashRegisterPage /></RequireRoles>} />
+          <Route path="/cash-reports" element={<RequireRoles allowedRoles={["admin", "director", "accountant", "cashier"]}><CashReportsPage /></RequireRoles>} />
+          <Route path="/cash" element={<RequireRoles allowedRoles={["admin", "director"]}><CashDisbursementsPage /></RequireRoles>} />
+          <Route path="/cash-deposits" element={<RequireRoles allowedRoles={["admin", "director"]}><CashDepositsPage /></RequireRoles>} />
+          <Route path="/need-requests" element={<RequireRoles allowedRoles={["admin", "director"]}><NeedRequestsPage /></RequireRoles>} />
           </Route>
         </Route>
       </Route>

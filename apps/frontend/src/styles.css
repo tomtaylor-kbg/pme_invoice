@@ -801,6 +801,25 @@ button:disabled {
   transition: background-color .15s ease, color .15s ease;
 }
 
+.nav-subitems {
+  display: grid;
+  gap: 2px;
+  margin: 2px 0 8px 14px;
+  padding-left: 12px;
+  border-left: 1px solid var(--border);
+}
+
+.nav-subitem {
+  min-height: 34px;
+  padding-block: 7px;
+  font-size: .88rem;
+}
+
+.nav-subitem .nav-item-icon {
+  width: 18px;
+  height: 18px;
+}
+
 .nav-item-icon {
   flex: none;
   display: inline-flex;
@@ -834,6 +853,17 @@ button:disabled {
 .nav-item:hover {
   background: color-mix(in srgb, var(--text) 6%, transparent);
   color: var(--text);
+}
+
+.nav-item.disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+  filter: grayscale(0.85);
+}
+
+.nav-item.disabled:hover {
+  background: transparent;
+  color: var(--text-muted);
 }
 
 .nav-item:hover .nav-item-icon {
@@ -1963,6 +1993,52 @@ button:disabled {
   gap: 16px;
   min-width: 0;
 }
+
+.receptionist-order-summary {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.receptionist-order-card {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  padding: 18px;
+}
+
+.receptionist-order-card span,
+.receptionist-order-card small { color: var(--muted); }
+.receptionist-order-card strong { font-size: 2rem; line-height: 1; }
+.receptionist-order-card.pending strong { color: var(--warning-text, #b45309); }
+.receptionist-order-card.processing strong { color: var(--accent-color); }
+.receptionist-order-card.completed strong,
+.receptionist-order-card.delivered strong { color: var(--success-text, #15803d); }
+
+.receptionist-order-followup,
+.receptionist-shortcuts {
+  margin-top: 14px;
+  padding: 18px;
+}
+
+.receptionist-order-steps {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.receptionist-order-steps > div {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--badge-bg);
+}
+
+.receptionist-order-steps span { color: var(--muted); font-size: .86rem; }
+.receptionist-order-steps strong { font-size: 1.35rem; }
+.receptionist-order-note { margin: 16px 0 0; color: var(--muted); }
+.receptionist-shortcut-list { display: flex; flex-wrap: wrap; gap: 10px; }
 
 .dashboard-financial-summary {
   display: flex;
@@ -4271,6 +4347,37 @@ tbody tr:hover {
   background: var(--panel-strong);
 }
 
+.cash-subtabs {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+  margin-bottom: 16px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+  scrollbar-width: thin;
+}
+
+.cash-subtabs a {
+  flex: 0 0 auto;
+  padding: 11px 14px 10px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: .9rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.cash-subtabs a:hover,
+.cash-subtabs a.active {
+  color: var(--text);
+}
+
+.cash-subtabs a.active {
+  border-bottom-color: var(--accent-color);
+}
+
 .report-period-tabs button {
   min-height: 36px;
   padding: 0 16px;
@@ -5613,6 +5720,16 @@ tbody tr:hover {
   grid-template-columns: minmax(180px, 2fr) minmax(90px, .6fr) minmax(130px, 1fr) auto;
   align-items: end;
   gap: 10px;
+  min-width: 0;
+}
+
+.order-total-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+  padding-top: 2px;
 }
 
 .proforma-line label {
@@ -6087,10 +6204,15 @@ tbody tr:hover {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+  min-width: 0;
 }
 
 .invoice-form-field {
   min-width: 0;
+}
+
+.invoice-form-field > span + strong {
+  margin-left: 4px;
 }
 
 .invoice-form-span-2 {
@@ -6410,6 +6532,11 @@ tbody tr:hover {
     grid-template-columns: 1fr;
   }
 
+  .receptionist-order-summary,
+  .receptionist-order-steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   .sidebar-collapse-button {
     display: none;
   }
@@ -6564,7 +6691,7 @@ tbody tr:hover {
 }
 
 /* ---- Mobiles ---- */
-@media (max-width: 720px) {
+@media (max-width: 800px) {
 
   .app-shell,
   .app-shell.sidebar-collapsed {
@@ -7106,6 +7233,11 @@ tbody tr:hover {
   /* Tableau de bord */
   .dashboard-summary-grid {
     grid-template-columns: 1fr;
+  }
+
+  .receptionist-order-summary,
+  .receptionist-order-steps {
+    grid-template-columns: 1fr 1fr;
   }
 
   .dashboard-secondary-breakdown {

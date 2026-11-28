@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { cancelCashDeposit, createCashDeposit, getCashDeposits, validateCashDeposit } from "../../api";
 import { useWorkspace } from "../WorkspaceProvider";
-import { DataLoadingState, OverlayActionButton, OverlayDialog, OverlaySaveIcon, Table } from "../ui";
+import { CashSubtabs, DataLoadingState, OverlayActionButton, OverlayDialog, OverlaySaveIcon, Table } from "../ui";
 import { money } from "../../utils/formatters";
 
 const destinationLabels = { banque: "Banque", caisse_externe: "Caisse externe", mobile_money: "Mobile Money", autre_compte: "Autre compte de trésorerie" };
@@ -24,6 +24,7 @@ export function CashDepositsPage() {
   function setField(field, value) { setForm((current) => ({ ...current, [field]: value })); }
 
   return <div className="page-shell cash-page">
+    <CashSubtabs />
     <header className="hero list-page-header"><div><span className="eyebrow">Trésorerie</span><h1>Versements</h1><p>Transférez les soldes CDF et USD de la caisse vers une banque ou une caisse externe.</p></div><div className="hero-actions"><button className="primary-button list-action-button" type="button" onClick={() => { setForm(emptyForm()); setOpen(true); }}>Nouveau versement</button></div></header>
     <div className="page-scroll"><section className="list-view-content">{loading ? <DataLoadingState label="Chargement des versements…" /> : records.length ? <div className="panel entity-list-panel"><Table className="entity-list-table cash-table" columns={["Numéro", "Date", "Montants", "Destination", "Motif", "Statut", "Auteur", "Actions"]} rows={records.map((record) => [<strong>{record.number}</strong>, record.createdAt.slice(0, 10), <div className="table-primary-cell">{record.amountCdf > 0 && <strong>{money(record.amountCdf, "CDF")}</strong>}{record.amountUsd > 0 && <strong>{money(record.amountUsd, "USD")}</strong>}</div>, destinationLabels[record.destination] || record.destination, record.reason, <span className={`badge status-${record.status}`}>{statusLabels[record.status] || record.status}</span>, record.creator?.name || record.creator?.email || "—", <div className="table-row-actions">{record.status === "draft" && ["admin", "director"].includes(user?.role) && <><button className="text-button" type="button" onClick={() => action(record, "validate")}>Valider</button><button className="text-button danger" type="button" onClick={() => action(record, "cancel")}>Annuler</button></>}{record.status === "validated" && <small>Mouvements OUT enregistrés</small>}</div>])} /></div> : <div className="empty-card-state">Aucun versement enregistré.</div>}</section></div>
     <OverlayDialog open={open} title="Nouveau versement" onClose={() => setOpen(false)} topbarActions={<OverlayActionButton icon={<OverlaySaveIcon />} className="primary-button overlay-save-button" type="submit" form="cash-deposit-form" disabled={saving}>Créer le versement</OverlayActionButton>}>

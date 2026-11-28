@@ -6,7 +6,7 @@ const { listCashDeposits, createCashDeposit, validateCashDeposit: validateDeposi
 
 function createCashDepositsRouter({ prisma, requireAuth, requireWorkspace }) {
   const router = express.Router();
-  router.use(requireAuth, requireWorkspace, requireRole("admin", "director", "receptionist"));
+  router.use(requireAuth, requireWorkspace, requireRole("admin", "director"));
   router.get("/", async (req, res, next) => { try { res.json(await listCashDeposits(prisma, req.workspace.id, parsePagination(req.query))); } catch (error) { next(error); } });
   router.post("/", async (req, res, next) => { try { const error = validateCashDeposit(req.body); if (error) return res.status(400).json({ message: error }); res.status(201).json(await createCashDeposit(prisma, req.body, req.user?.id, req.workspace.id)); } catch (error) { next(error); } });
   router.post("/:id/validate", requireRole("admin", "director"), async (req, res, next) => { try { const result = await validateDeposit(prisma, req.params.id, req.user?.id, req.workspace.id); if (!result) return res.status(404).json({ message: "Versement introuvable." }); res.json(result); } catch (error) { next(error); } });

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { createCashDisbursement, deleteCashDisbursement, getCashDisbursements, updateCashDisbursement } from "../../api";
 import { useWorkspace } from "../WorkspaceProvider";
-import { DataLoadingState, OverlayActionButton, OverlayDialog, OverlaySaveIcon, PaginationControls, Table, TableAction } from "../ui";
+import { CashSubtabs, DataLoadingState, OverlayActionButton, OverlayDialog, OverlaySaveIcon, PaginationControls, Table, TableAction } from "../ui";
 import { buildCashDisbursementsCsv, downloadTextFile, formatISODate, localDateStamp, money, todayISO } from "../../utils/formatters";
 import { buildCashDisbursementPrintHtml } from "../../utils/print/cashDisbursementPrint";
 
@@ -144,6 +144,7 @@ export function CashDisbursementsPage() {
 
   return (
     <div className="page-shell cash-page">
+      <CashSubtabs />
       <header className="hero list-page-header">
         <div><span className="eyebrow">Caisse</span><h1>Sorties de caisse</h1></div>
         <div className="hero-actions">

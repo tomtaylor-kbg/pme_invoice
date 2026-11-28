@@ -13,7 +13,7 @@ function createPaymentsRouter({ prisma, requireAuth, requireWorkspace }) {
   const router = express.Router();
   router.use(requireAuth, requireWorkspace);
 
-  router.get("/invoices/:invoiceId/payments", requireRole("admin", "receptionist"), async (req, res, next) => {
+  router.get("/invoices/:invoiceId/payments", requireRole("admin", "director", "receptionist", "cashier"), async (req, res, next) => {
     try {
       const payments = await listInvoicePayments(prisma, req.params.invoiceId, req.workspace.id);
       if (!payments) {
@@ -25,7 +25,7 @@ function createPaymentsRouter({ prisma, requireAuth, requireWorkspace }) {
     }
   });
 
-  router.post("/invoices/:invoiceId/payments", requireRole("admin", "receptionist"), async (req, res, next) => {
+  router.post("/invoices/:invoiceId/payments", requireRole("admin", "director", "receptionist", "cashier"), async (req, res, next) => {
     try {
       const validationError = validatePaymentBody(req.body);
       if (validationError) {
@@ -47,7 +47,7 @@ function createPaymentsRouter({ prisma, requireAuth, requireWorkspace }) {
     }
   });
 
-  router.patch("/payments/:id", requireRole("admin", "receptionist"), async (req, res, next) => {
+  router.patch("/payments/:id", requireRole("admin", "director", "receptionist", "cashier"), async (req, res, next) => {
     try {
       const validationError = validatePaymentBody(req.body, { requireAmount: false });
       if (validationError) {
@@ -65,7 +65,7 @@ function createPaymentsRouter({ prisma, requireAuth, requireWorkspace }) {
     }
   });
 
-  router.delete("/payments/:id", requireRole("admin", "receptionist"), async (req, res, next) => {
+  router.delete("/payments/:id", requireRole("admin", "director", "receptionist", "cashier"), async (req, res, next) => {
     try {
       const deleted = await deleteInvoicePayment(prisma, req.params.id, req.workspace.id);
       if (!deleted) {
@@ -77,7 +77,7 @@ function createPaymentsRouter({ prisma, requireAuth, requireWorkspace }) {
     }
   });
 
-  router.get("/payments/:id/receipt", requireRole("admin", "receptionist"), async (req, res, next) => {
+  router.get("/payments/:id/receipt", requireRole("admin", "director", "receptionist", "cashier"), async (req, res, next) => {
     try {
       const receipt = await getPaymentReceipt(prisma, req.params.id, req.workspace.id);
       if (!receipt) return res.status(404).json({ message: "Reçu introuvable." });

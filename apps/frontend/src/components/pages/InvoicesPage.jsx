@@ -57,6 +57,7 @@ export function InvoicesPage() {
     notifyError
   } = useWorkspace();
   const canDeleteRecords = ["admin", "director"].includes(user?.role);
+  const canManageInvoices = ["admin", "director", "receptionist", "cashier"].includes(user?.role);
   const directorUser = user?.role === "director" ? user : data.users.find((item) => item.role === "director") || null;
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -339,7 +340,7 @@ export function InvoicesPage() {
               <strong>{money(invoice.total, invoice.currency)}</strong>,
               money(invoice.amountPaid ?? 0, invoice.currency),
               money(invoice.balanceDue ?? invoice.total ?? 0, invoice.currency),
-              <div className="table-row-actions invoice-table-actions"><TableAction icon="open" label="Ouvrir" onClick={() => openInvoicePdf(invoice)} />{canDeleteRecords && <details className="invoice-actions-menu"><summary aria-label={`Autres actions pour ${invoiceDisplayLabel(invoice)}`} title="Autres actions">⋯</summary><div className="invoice-actions-popover">{invoice.status !== "cancelled" && invoiceSettlementStatus(invoice) !== "paid" && <button type="button" onClick={() => beginEditInvoice(invoice)}>Modifier</button>}<button type="button" onClick={() => beginManagePayments(invoice)}>Paiements</button><button type="button" onClick={() => printThermalTicket(invoice)}>Ticket</button>{invoice.status !== "cancelled" && <button type="button" className="danger" onClick={() => requestInvoiceAction(invoice)}>{invoiceSettlementStatus(invoice) === "paid" || ["sent", "overdue"].includes(invoice.status) ? "Annuler la facture" : "Supprimer la facture"}</button>}</div></details>}</div>
+              <div className="table-row-actions invoice-table-actions"><TableAction icon="open" label="Ouvrir" onClick={() => openInvoicePdf(invoice)} />{canManageInvoices && <details className="invoice-actions-menu"><summary aria-label={`Autres actions pour ${invoiceDisplayLabel(invoice)}`} title="Autres actions">⋯</summary><div className="invoice-actions-popover">{invoice.status !== "cancelled" && invoiceSettlementStatus(invoice) !== "paid" && <button type="button" onClick={() => beginEditInvoice(invoice)}>Modifier</button>}<button type="button" onClick={() => beginManagePayments(invoice)}>Paiements</button><button type="button" onClick={() => printThermalTicket(invoice)}>Ticket</button>{canDeleteRecords && invoice.status !== "cancelled" && <button type="button" className="danger" onClick={() => requestInvoiceAction(invoice)}>{invoiceSettlementStatus(invoice) === "paid" || ["sent", "overdue"].includes(invoice.status) ? "Annuler la facture" : "Supprimer la facture"}</button>}</div></details>}</div>
             ])} /></div> : <div className="empty-card-state">Aucune facture ne correspond à vos critères.</div>}
         </section>
       </div>

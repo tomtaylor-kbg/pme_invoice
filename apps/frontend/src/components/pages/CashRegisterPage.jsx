@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { addCashMovement, closeCashSession, deleteCashMovement, getActiveCashSession, getCashCarryForward, getDailyCashReport, getNeedRequests, openCashSession, resetCashRegister, validateNeedRequest } from "../../api";
 import { useWorkspace } from "../WorkspaceProvider";
-import { DataLoadingState, OverlayActionButton, OverlayDialog, OverlaySaveIcon } from "../ui";
+import { CashSubtabs, DataLoadingState, OverlayActionButton, OverlayDialog, OverlaySaveIcon } from "../ui";
 import { money } from "../../utils/formatters";
 import { buildCashDailyReportPrintHtml } from "../../utils/print/cashDailyReportPrint";
 
@@ -178,6 +178,7 @@ export function CashRegisterPage() {
 
   return (
     <div className="page-shell cash-register-page">
+      <CashSubtabs />
       {loadError && <section className="panel empty-card-state text-danger" role="alert"><h2>Caisse indisponible</h2><p>{loadError}</p><button className="secondary-button" type="button" onClick={refresh}>Réessayer</button></section>}
       {["admin", "director"].includes(user?.role) && <div className="cash-reset-toolbar"><button className="text-button danger" type="button" onClick={() => setResetOpen(true)}>Réinitialiser les données de caisse</button></div>}
       {!session ? <section className="panel cash-register-empty"><div className="cash-register-empty-icon" aria-hidden="true">₿</div><h2>Ouvrir une session de caisse</h2><p>Définissez le fonds de départ et la devise de cette vacation pour commencer les opérations.</p><button className="primary-button" type="button" onClick={() => setOpeningOpen(true)}>Configurer le fonds de départ</button></section> : <>

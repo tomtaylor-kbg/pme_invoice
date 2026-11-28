@@ -55,36 +55,6 @@ export const navItems = [
     icon: <path d="M4 5h16M4 10h16M4 15h10M4 20h7M18 14v7m-3.5-3.5h7" />
   },
   {
-    key: "cash",
-    label: "Sorties de caisse",
-    path: "/cash",
-    icon: <path d="M3 7h18v13H3zM3 10h18M7 4h10M16 14h2" />
-  },
-  {
-    key: "cash-deposits",
-    label: "Versements",
-    path: "/cash-deposits",
-    icon: <path d="M4 6h16v12H4zM8 10h8M8 14h5" />
-  },
-  {
-    key: "need-requests",
-    label: "États de besoins",
-    path: "/need-requests",
-    icon: <path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5" />
-  },
-  {
-    key: "cash-register",
-    label: "Caisse",
-    path: "/cash-register",
-    icon: <path d="M4 7h16v13H4zM7 4h10M8 11h8M8 15h4" />
-  },
-  {
-    key: "cash-reports",
-    label: "Rapports de caisse",
-    path: "/cash-reports",
-    icon: <path d="M5 20V10m7 10V4m7 16v-7M3 20h18" />
-  },
-  {
     key: "users",
     label: "Utilisateurs",
     path: "/users",
@@ -94,11 +64,27 @@ export const navItems = [
   }
 ];
 
+const cashNavItem = {
+  key: "cash",
+  label: "Caisse",
+  path: "/cash-register",
+  icon: <path d="M4 7h16v13H4zM7 4h10M8 11h8M8 15h4" />
+};
+
+const cashSubItems = [
+  { key: "cash-disbursements", label: "Sorties de caisse", path: "/cash", icon: <path d="M3 7h18v13H3zM3 10h18M7 4h10M16 14h2" /> },
+  { key: "cash-deposits", label: "Versements", path: "/cash-deposits", icon: <path d="M4 6h16v12H4zM8 10h8M8 14h5" /> },
+  { key: "need-requests", label: "États de besoins", path: "/need-requests", icon: <path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5" /> },
+  { key: "cash-register", label: "Journal de caisse", path: "/cash-register", icon: <path d="M4 7h16v13H4zM7 4h10M8 11h8M8 15h4" /> },
+  { key: "cash-reports", label: "Rapports de caisse", path: "/cash-reports", icon: <path d="M5 20V10m7 10V4m7 16v-7M3 20h18" /> }
+];
+
 const roleLabels = {
   admin: "Administrateur",
   director: "Directeur",
   receptionist: "Réceptionniste",
   accountant: "Comptable",
+  cashier: "Caissier",
   order_manager: "Gestionnaire des commandes",
   order_operator: "Opérateur de commande"
 };
@@ -129,11 +115,12 @@ export function AppLayout() {
       setCashSessionOpen(false);
       return () => { active = false; };
     }
-    const canSeeNeeds = ["admin", "director", "receptionist"].includes(user.role);
+    const canSeeNeeds = ["admin", "director"].includes(user.role);
+    const canSeeCash = ["admin", "director", "cashier"].includes(user.role);
     Promise.all([
       getOrders(token),
       canSeeNeeds ? getNeedRequests(token) : Promise.resolve([]),
-      canSeeNeeds ? getActiveCashSession(token) : Promise.resolve(null)
+      canSeeCash ? getActiveCashSession(token) : Promise.resolve(null)
     ])
       .then(([orders, needs, activeSession]) => {
         if (!active) return;
@@ -145,29 +132,49 @@ export function AppLayout() {
     return () => { active = false; };
   }, [token, user?.id, user?.role, data.invoices.length]);
   const unpaidInvoiceCount = data.invoices.filter((invoice) => invoiceSettlementStatus(invoice) === "unpaid").length;
+  const allNavKeys = new Set([...navItems, cashNavItem, ...cashSubItems].map((item) => item.key));
   const visibleKeys = ["admin", "director"].includes(displayRole)
-    ? new Set(navItems.map((item) => item.key))
+    ? allNavKeys
     : displayRole === "receptionist"
-      ? new Set(["dashboard", "invoices", "orders", "delivery-notes", "clients", "need-requests", "cash", "cash-deposits", "cash-register", "cash-reports"])
+      ? new Set(["dashboard", "invoices", "orders", "delivery-notes", "clients"])
       : displayRole === "accountant"
-        ? new Set(["cash-reports"])
+        ? new Set(["cash", "cash-reports"])
+      : displayRole === "cashier"
+        ? new Set(["invoices", "orders", "cash", "cash-register", "cash-reports"])
       : displayRole === "order_manager"
         ? new Set(["orders", "clients", "delivery-notes"])
         : new Set(["orders"]);
-  const visibleNavItems = navItems.filter((item) => visibleKeys.has(item.key));
+  const visibleNavItems = navItems;
   const navGroups = [
     { label: "Espace de travail", keys: ["dashboard"] },
     { label: "Commercial", keys: ["invoices", "proformas", "orders", "delivery-notes", "clients"] },
     { label: "Suivi", keys: ["logs"] },
-    { label: "Caisse", keys: ["need-requests", "cash", "cash-deposits", "cash-register", "cash-reports"] },
+    { label: "Caisse", keys: [], parent: cashNavItem, items: cashSubItems },
     { label: "Administration", keys: ["users"] }
-  ].map((group) => ({ ...group, items: visibleNavItems.filter((item) => group.keys.includes(item.key)) }))
+  ].map((group) => ({ ...group, items: group.items || visibleNavItems.filter((item) => group.keys.includes(item.key)) }))
     .filter((group) => group.items.length > 0);
 
   function toggleSidebar() {
     const nextCollapsed = !sidebarCollapsed;
     setSidebarCollapsed(nextCollapsed);
     localStorage.setItem("facturation_sidebar", nextCollapsed ? "collapsed" : "expanded");
+  }
+
+  function renderNavItem(item, nested = false) {
+    const allowed = visibleKeys.has(item.key);
+    return <NavLink
+      key={item.key}
+      to={item.path}
+      title={allowed ? item.label : `${item.label} — accès non autorisé`}
+      aria-disabled={!allowed}
+      tabIndex={allowed ? 0 : -1}
+      onClick={(event) => { if (!allowed) event.preventDefault(); }}
+      className={({ isActive }) => `nav-item nav-item-${item.key}${nested ? " nav-subitem" : ""}${isActive ? " active" : ""}${allowed ? "" : " disabled"}`}
+      end
+    >
+      <span className="nav-item-icon" aria-hidden="true"><svg viewBox="0 0 24 24" className="nav-item-svg">{item.icon}</svg></span>
+      <span className="nav-item-label">{item.label}{item.key === "invoices" && unpaidInvoiceCount > 0 && <span className="nav-item-count" aria-label={`${unpaidInvoiceCount} facture${unpaidInvoiceCount > 1 ? "s" : ""} impayée${unpaidInvoiceCount > 1 ? "s" : ""}`}>{unpaidInvoiceCount > 99 ? "99+" : unpaidInvoiceCount}</span>}{item.key === "orders" && activeOrderCount > 0 && <span className="nav-item-count" aria-label={`${activeOrderCount} commande${activeOrderCount > 1 ? "s" : ""} active${activeOrderCount > 1 ? "s" : ""}`}>{activeOrderCount > 99 ? "99+" : activeOrderCount}</span>}{item.key === "need-requests" && pendingNeedCount > 0 && <span className="nav-item-count" aria-label={`${pendingNeedCount} état${pendingNeedCount > 1 ? "s" : ""} de besoins non validé${pendingNeedCount > 1 ? "s" : ""}`}>{pendingNeedCount > 99 ? "99+" : pendingNeedCount}</span>}{item.key === "cash-register" && <span className={`nav-item-status ${cashSessionOpen ? "open" : "closed"}`} aria-label={cashSessionOpen ? "Caisse ouverte" : "Caisse fermée"} title={cashSessionOpen ? "Caisse ouverte" : "Caisse fermée"} />}</span>
+    </NavLink>;
   }
 
   return (
@@ -193,20 +200,9 @@ export function AppLayout() {
         </div>
 
         <nav className="nav">
-          {navGroups.map((group) => <div className="nav-group" key={group.label}>
+          {navGroups.map((group) => <div className={`nav-group${group.parent ? " nav-group-cash" : ""}`} key={group.label}>
             <span className="nav-group-label">{group.label}</span>
-            {group.items.map((item) => <NavLink
-              key={item.key}
-              to={item.path}
-              title={item.label}
-              className={({ isActive }) => `nav-item nav-item-${item.key}${isActive ? " active" : ""}`}
-              end
-            >
-              <span className="nav-item-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" className="nav-item-svg">{item.icon}</svg>
-              </span>
-              <span className="nav-item-label">{item.label}{item.key === "invoices" && unpaidInvoiceCount > 0 && <span className="nav-item-count" aria-label={`${unpaidInvoiceCount} facture${unpaidInvoiceCount > 1 ? "s" : ""} impayée${unpaidInvoiceCount > 1 ? "s" : ""}`}>{unpaidInvoiceCount > 99 ? "99+" : unpaidInvoiceCount}</span>}{item.key === "orders" && activeOrderCount > 0 && <span className="nav-item-count" aria-label={`${activeOrderCount} commande${activeOrderCount > 1 ? "s" : ""} active${activeOrderCount > 1 ? "s" : ""}`}>{activeOrderCount > 99 ? "99+" : activeOrderCount}</span>}{item.key === "need-requests" && pendingNeedCount > 0 && <span className="nav-item-count" aria-label={`${pendingNeedCount} état${pendingNeedCount > 1 ? "s" : ""} de besoins non validé${pendingNeedCount > 1 ? "s" : ""}`}>{pendingNeedCount > 99 ? "99+" : pendingNeedCount}</span>}{item.key === "cash-register" && <span className={`nav-item-status ${cashSessionOpen ? "open" : "closed"}`} aria-label={cashSessionOpen ? "Caisse ouverte" : "Caisse fermée"} title={cashSessionOpen ? "Caisse ouverte" : "Caisse fermée"} />}</span>
-            </NavLink>)}
+            {group.parent ? <>{renderNavItem(group.parent)}<div className="nav-subitems">{group.items.map((item) => renderNavItem(item, true))}</div></> : group.items.map((item) => renderNavItem(item))}
           </div>)}
         </nav>
 

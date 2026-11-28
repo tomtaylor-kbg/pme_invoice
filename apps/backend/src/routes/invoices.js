@@ -8,7 +8,7 @@ function createInvoicesRouter({ prisma, requireAuth, requireWorkspace }) {
   const router = express.Router();
   router.use(requireAuth, requireWorkspace);
 
-  router.get("/", requireRole("admin", "director", "receptionist"), async (req, res, next) => {
+  router.get("/", requireRole("admin", "director", "receptionist", "cashier"), async (req, res, next) => {
     try {
       res.json(await listInvoices(prisma, req.workspace.id, parsePagination(req.query)));
     } catch (error) {
@@ -16,7 +16,7 @@ function createInvoicesRouter({ prisma, requireAuth, requireWorkspace }) {
     }
   });
 
-  router.get("/summary", requireRole("admin", "director", "receptionist"), async (req, res, next) => {
+  router.get("/summary", requireRole("admin", "director", "receptionist", "cashier"), async (req, res, next) => {
     try {
       res.json(await getInvoiceSummary(prisma, req.workspace.id));
     } catch (error) {
@@ -24,7 +24,7 @@ function createInvoicesRouter({ prisma, requireAuth, requireWorkspace }) {
     }
   });
 
-  router.get("/next-number", requireRole("admin", "director", "receptionist"), async (req, res, next) => {
+  router.get("/next-number", requireRole("admin", "director", "receptionist", "cashier"), async (req, res, next) => {
     try {
       res.json({
         number: await previewNextInvoiceNumber(prisma, req.workspace.id, req.query || {})
@@ -34,7 +34,7 @@ function createInvoicesRouter({ prisma, requireAuth, requireWorkspace }) {
     }
   });
 
-  router.get("/:id", requireRole("admin", "director", "receptionist"), async (req, res, next) => {
+  router.get("/:id", requireRole("admin", "director", "receptionist", "cashier"), async (req, res, next) => {
     try {
       const invoice = await getInvoice(prisma, req.params.id, req.workspace.id);
       if (!invoice) return res.status(404).json({ message: "Facture introuvable." });
@@ -42,7 +42,7 @@ function createInvoicesRouter({ prisma, requireAuth, requireWorkspace }) {
     } catch (error) { next(error); }
   });
 
-  router.post("/", requireRole("admin", "director", "receptionist"), async (req, res, next) => {
+  router.post("/", requireRole("admin", "director", "receptionist", "cashier"), async (req, res, next) => {
     try {
       const validationError = validateInvoiceCreate(req.body);
       if (validationError) {
@@ -60,7 +60,7 @@ function createInvoicesRouter({ prisma, requireAuth, requireWorkspace }) {
     }
   });
 
-  router.patch("/:id", requireRole("admin", "director", "receptionist"), async (req, res, next) => {
+  router.patch("/:id", requireRole("admin", "director", "receptionist", "cashier"), async (req, res, next) => {
     try {
       const { id } = req.params;
       res.json(await updateInvoice(prisma, id, req.body || {}, req.workspace.id));
