@@ -33,6 +33,70 @@ model User {
   orderEvents        OrderEvent[]
   auditLogs          AuditLog[]             @relation("AuditLogActor")
   sessions           Session[]
+  memberships        WorkspaceMembership[]
+}
+
+model Organization {
+  id         String      @id @default(cuid())
+  name       String
+  status     String      @default("active")
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  workspaces Workspace[]
+}
+
+model Workspace {
+  id             String                @id @default(cuid())
+  organizationId String
+  name           String
+  code           String
+  type           String                @default("branch")
+  status         String                @default("active")
+  isDefault      Boolean               @default(false)
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  organization   Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  memberships    WorkspaceMembership[]
+  setting        WorkspaceSetting?
+  clients        Client[]
+  invoices       Invoice[]
+  invoiceCounters InvoiceCounter[]
+  proformas      Proforma[]
+  proformaCounters ProformaCounter[]
+  deliveryNotes  DeliveryNote[]
+  deliveryNoteCounters DeliveryNoteCounter[]
+  orders         Order[]
+  orderCounters  OrderCounter[]
+  cashSessions   CashRegisterSession[]
+  cashMovements  CashRegisterMovement[]
+  payments       Payment[]
+  receipts       Receipt[]
+  receiptCounters ReceiptCounter[]
+  cashDisbursements CashDisbursement[]
+  cashDisbursementCounters CashDisbursementCounter[]
+  cashDeposits   CashDeposit[]
+  cashDepositCounters CashDepositCounter[]
+  needRequests   NeedRequest[]
+  needRequestCounters NeedRequestCounter[]
+  auditLogs      AuditLog[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId, status])
+}
+
+model WorkspaceMembership {
+  id          String    @id @default(cuid())
+  userId      String
+  workspaceId String
+  role        String    @default("order_operator")
+  status      String    @default("active")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, workspaceId])
+  @@index([workspaceId, status])
 }
 
 model Session {
@@ -49,6 +113,7 @@ model Session {
 
 model Client {
   id            String         @id @default(cuid())
+  workspaceId   String
   firstName     String
   lastName      String?
   email         String
@@ -64,10 +129,14 @@ model Client {
   deliveryNotes DeliveryNote[]
   orders        Order[]
   receipts      Receipt[]
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, status])
 }
 
 model WorkspaceSetting {
   id               String   @id @default("singleton")
+  workspaceId      String?  @unique
   setupCompleted   Boolean  @default(false)
   companyName      String   @default("Mon entreprise")
   companyAcronym   String   @default("")
@@ -94,12 +163,19 @@ model WorkspaceSetting {
   paymentTermsDays String   @default("30")
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
+  workspace        Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 }
 
 model Invoice {
   id             String                @id @default(cuid())
-  number         String                @unique
-  clientId       String
+  workspaceId    String
+  number         String
+  clientId       String?
+  customerName   String?
+  customerCompany String?
+  customerEmail  String?
+  customerPhone  String?
+  customerAddress String?
   userId         String?
   status         String                @default("draft")
   currency       String                @default("EUR")
@@ -110,7 +186,7 @@ model Invoice {
   notes          String?
   createdAt      DateTime              @default(now())
   updatedAt      DateTime              @updatedAt
-  client         Client                @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  client         Client?               @relation(fields: [clientId], references: [id], onDelete: SetNull)
   creator        User?                 @relation("CreatedBy", fields: [userId], references: [id], onDelete: SetNull)
   lines          InvoiceLine[]
   payments       Payment[]
@@ -121,23 +197,37 @@ model Invoice {
   deliveryLinks  DeliveryInvoiceLink[]
   receipts       Receipt[]
   order          Order?                @relation("OrderInvoice", fields: [orderId], references: [id], onDelete: SetNull)
+  workspace      Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, status])
+  @@unique([workspaceId, number])
 }
 
 model InvoiceCounter {
   id              String   @id @default(cuid())
+  workspaceId     String
   prefix          String
   year            Int
   currentSequence Int      @default(0)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
-  @@unique([prefix, year])
+  @@unique([workspaceId, prefix, year])
+  @@index([workspaceId, year])
 }
 
 model Proforma {
   id                 String         @id @default(cuid())
-  number             String         @unique
-  clientId           String
+  workspaceId        String
+  number             String
+  clientId           String?
+  customerName       String?
+  customerCompany    String?
+  customerEmail      String?
+  customerPhone      String?
+  customerAddress    String?
   userId             String?
   status             String         @default("draft")
   currency           String         @default("EUR")
@@ -149,11 +239,15 @@ model Proforma {
   convertedInvoiceId String?        @unique
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt
-  client             Client         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  client             Client?        @relation(fields: [clientId], references: [id], onDelete: SetNull)
   creator            User?          @relation("CreatedProformas", fields: [userId], references: [id], onDelete: SetNull)
   lines              ProformaLine[]
   convertedInvoice   Invoice?       @relation("ConvertedProforma", fields: [convertedInvoiceId], references: [id], onDelete: SetNull)
   orders             Order[]
+  workspace          Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
+  @@unique([workspaceId, number])
 }
 
 model ProformaLine {
@@ -168,15 +262,26 @@ model ProformaLine {
 }
 
 model ProformaCounter {
-  year            Int      @id
+  id            String    @id @default(cuid())
+  workspaceId    String
+  year            Int
   currentSequence Int      @default(0)
   updatedAt       DateTime @updatedAt
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, year])
 }
 
 model DeliveryNote {
   id               String                @id @default(cuid())
-  number           String                @unique
-  clientId         String
+  workspaceId      String
+  number           String
+  clientId         String?
+  customerName     String?
+  customerCompany  String?
+  customerEmail    String?
+  customerPhone    String?
+  customerAddress  String?
   userId           String?
   orderId          String?
   status           String                @default("draft")
@@ -192,12 +297,16 @@ model DeliveryNote {
   totalItems       Int                   @default(0)
   createdAt        DateTime              @default(now())
   updatedAt        DateTime              @updatedAt
-  client           Client                @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  client           Client?               @relation(fields: [clientId], references: [id], onDelete: SetNull)
   creator          User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
   order            Order?                @relation(fields: [orderId], references: [id], onDelete: SetNull)
   lines            DeliveryNoteLine[]
   invoice          Invoice?              @relation("DeliveryNoteInvoice")
   invoiceLinks     DeliveryInvoiceLink[]
+  workspace         Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
+  @@unique([workspaceId, number])
 }
 
 model DeliveryNoteLine {
@@ -214,15 +323,26 @@ model DeliveryNoteLine {
 }
 
 model DeliveryNoteCounter {
-  year            Int      @id
+  id            String    @id @default(cuid())
+  workspaceId    String
+  year            Int
   currentSequence Int      @default(0)
   updatedAt       DateTime @updatedAt
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, year])
 }
 
 model Order {
   id               String         @id @default(cuid())
-  number           String         @unique
-  clientId         String
+  workspaceId      String
+  number           String
+  clientId         String?
+  customerName     String?
+  customerCompany  String?
+  customerEmail    String?
+  customerPhone    String?
+  customerAddress  String?
   userId           String?
   managerId        String?
   status           String         @default("pending")
@@ -237,7 +357,7 @@ model Order {
   blockedReason    String?
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
-  client           Client         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  client           Client?        @relation(fields: [clientId], references: [id], onDelete: SetNull)
   creator          User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
   manager          User?          @relation("OrderManager", fields: [managerId], references: [id], onDelete: SetNull)
   lines            OrderLine[]
@@ -246,10 +366,14 @@ model Order {
   proforma         Proforma?      @relation(fields: [proformaId], references: [id], onDelete: SetNull)
   convertedInvoice Invoice?       @relation("OrderInvoice")
   events           OrderEvent[]
+  workspace        Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([status])
   @@index([operatorId])
   @@index([managerId])
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, status])
+  @@unique([workspaceId, number])
 }
 
 model OrderLine {
@@ -280,13 +404,19 @@ model OrderEvent {
 }
 
 model OrderCounter {
-  year            Int      @id
+  id            String    @id @default(cuid())
+  workspaceId    String
+  year            Int
   currentSequence Int      @default(0)
   updatedAt       DateTime @updatedAt
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, year])
 }
 
 model CashRegisterSession {
   id                String                 @id @default(cuid())
+  workspaceId       String
   userId            String
   status            String                 @default("open")
   currency          String                 @default("EUR")
@@ -307,14 +437,17 @@ model CashRegisterSession {
   payments          Payment[]
   cashDisbursements CashDisbursement[]
   cashDeposits      CashDeposit[]
+  workspace         Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([userId, status])
   @@index([status, openedAt])
   @@index([userId, businessDate])
+  @@index([workspaceId, status])
 }
 
 model CashRegisterMovement {
   id                 String              @id @default(cuid())
+  workspaceId        String
   sessionId          String
   userId             String
   type               String
@@ -331,11 +464,13 @@ model CashRegisterMovement {
   payment            Payment?            @relation(fields: [paymentId], references: [id], onDelete: Cascade)
   cashDisbursement   CashDisbursement?   @relation(fields: [cashDisbursementId], references: [id], onDelete: Cascade)
   cashDeposit        CashDeposit?        @relation(fields: [cashDepositId], references: [id], onDelete: Cascade)
+  workspace           Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([sessionId, createdAt])
   @@index([invoiceId])
   @@index([cashDisbursementId])
   @@index([cashDepositId])
+  @@index([workspaceId, createdAt])
 }
 
 model DeliveryInvoiceLink {
@@ -362,6 +497,7 @@ model InvoiceLine {
 
 model Payment {
   id        String   @id @default(cuid())
+  workspaceId String
   invoiceId String
   userId    String?
   amount    Decimal
@@ -378,14 +514,23 @@ model Payment {
   cashSessionId String?
   cashSession   CashRegisterSession? @relation(fields: [cashSessionId], references: [id], onDelete: SetNull)
   cashMovement  CashRegisterMovement?
+  workspace     Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, paidAt])
 }
 
 model Receipt {
   id         String   @id @default(cuid())
-  number     String   @unique
+  workspaceId String
+  number     String
   paymentId  String   @unique
   invoiceId  String
-  clientId   String
+  clientId   String?
+  customerName String?
+  customerCompany String?
+  customerEmail String?
+  customerPhone String?
+  customerAddress String?
   amount     Decimal
   method     String
   receivedAt DateTime
@@ -394,18 +539,26 @@ model Receipt {
   updatedAt  DateTime @updatedAt
   payment    Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
   invoice    Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  client     Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  client     Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@unique([workspaceId, number])
 }
 
 model ReceiptCounter {
-  year            Int      @id
+  id            String    @id @default(cuid())
+  workspaceId    String
+  year            Int
   currentSequence Int      @default(0)
   updatedAt       DateTime @updatedAt
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, year])
 }
 
 model CashDisbursement {
   id            String               @id @default(cuid())
-  number        String               @unique
+  workspaceId   String
+  number        String
   userId        String?
   amount        Decimal
   currency      String               @default("EUR")
@@ -426,17 +579,27 @@ model CashDisbursement {
   cashMovement  CashRegisterMovement?
   needRequestId String?              @unique
   needRequest   NeedRequest?         @relation(fields: [needRequestId], references: [id], onDelete: SetNull)
+  workspace     Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, paidAt])
+  @@unique([workspaceId, number])
 }
 
 model CashDisbursementCounter {
-  year            Int      @id
+  id            String    @id @default(cuid())
+  workspaceId    String
+  year            Int
   currentSequence Int      @default(0)
   updatedAt       DateTime @updatedAt
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, year])
 }
 
 model CashDeposit {
   id            String                 @id @default(cuid())
-  number        String                 @unique
+  workspaceId   String
+  number        String
   userId        String?
   cashSessionId String?
   amount        Decimal
@@ -455,20 +618,29 @@ model CashDeposit {
   creator       User?                  @relation("CreatedCashDeposits", fields: [userId], references: [id], onDelete: SetNull)
   cashSession   CashRegisterSession?   @relation(fields: [cashSessionId], references: [id], onDelete: SetNull)
   cashMovements CashRegisterMovement[]
+  workspace     Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([status, createdAt])
   @@index([cashSessionId])
+  @@index([workspaceId, createdAt])
+  @@unique([workspaceId, number])
 }
 
 model CashDepositCounter {
-  year            Int      @id
+  id            String    @id @default(cuid())
+  workspaceId    String
+  year            Int
   currentSequence Int      @default(0)
   updatedAt       DateTime @updatedAt
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, year])
 }
 
 model NeedRequest {
   id             String             @id @default(cuid())
-  number         String             @unique
+  workspaceId    String
+  number         String
   userId         String?
   department     String
   purpose        String
@@ -486,9 +658,12 @@ model NeedRequest {
   creator        User?              @relation("CreatedNeedRequests", fields: [userId], references: [id], onDelete: SetNull)
   lines          NeedRequestLine[]
   cashDisbursement CashDisbursement?
+  workspace       Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([status])
   @@index([issueDate])
+  @@index([workspaceId, createdAt])
+  @@unique([workspaceId, number])
 }
 
 model NeedRequestLine {
@@ -504,13 +679,19 @@ model NeedRequestLine {
 }
 
 model NeedRequestCounter {
-  year            Int      @id
+  id            String    @id @default(cuid())
+  workspaceId    String
+  year            Int
   currentSequence Int      @default(0)
   updatedAt       DateTime @updatedAt
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, year])
 }
 
 model AuditLog {
   id          String   @id @default(cuid())
+  workspaceId String
   userId      String?
   actorName   String
   actorEmail  String
@@ -521,6 +702,7 @@ model AuditLog {
   details     Json?
   createdAt   DateTime @default(now())
   actor       User?    @relation("AuditLogActor", fields: [userId], references: [id], onDelete: SetNull)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
   @@index([createdAt])

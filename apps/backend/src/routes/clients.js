@@ -4,18 +4,19 @@ const { listClients, createClient, updateClient, deleteClient } = require("../se
 const { requireRole } = require("../middleware/requireRole");
 const { parsePagination } = require("../utils/pagination");
 
-function createClientsRouter({ prisma, requireAuth }) {
+function createClientsRouter({ prisma, requireAuth, requireWorkspace }) {
   const router = express.Router();
+  router.use(requireAuth, requireWorkspace);
 
-  router.get("/", requireAuth, async (req, res, next) => {
+  router.get("/", async (req, res, next) => {
     try {
-      res.json(await listClients(prisma, parsePagination(req.query)));
+      res.json(await listClients(prisma, req.workspace.id, parsePagination(req.query)));
     } catch (error) {
       next(error);
     }
   });
 
-  router.post("/", requireAuth, requireRole("admin", "receptionist", "order_manager"), async (req, res, next) => {
+  router.post("/", requireRole("admin", "receptionist", "order_manager"), async (req, res, next) => {
     try {
       const validationError = validateClientCreate(req.body);
       if (validationError) {
@@ -23,7 +24,7 @@ function createClientsRouter({ prisma, requireAuth }) {
       }
       const { firstName, lastName, company, email, phone, city, status = "active", clientType = "individual" } = req.body || {};
       res.status(201).json(
-        await createClient(prisma, {
+        await createClient(prisma, req.workspace.id, {
           firstName: String(firstName || "").trim(),
           lastName: String(lastName || "").trim(),
           company,
@@ -39,19 +40,18 @@ function createClientsRouter({ prisma, requireAuth }) {
     }
   });
 
-  router.patch("/:id", requireAuth, requireRole("admin", "director"), async (req, res, next) => {
+  router.patch("/:id", requireRole("admin", "director"), async (req, res, next) => {
     try {
       const { id } = req.params;
       const { firstName, lastName, company, email, phone, city, status, clientType } = req.body || {};
-      const currentClient = await prisma.client.findUnique({ where: { id } });
+      const currentClient = await prisma.client.findFirst({ where: { id, workspaceId: req.workspace.id } });
       if (currentClient) {
         const validationError = validateClientCreate({ ...currentClient, ...req.body });
         if (validationError) {
           return res.status(400).json({ message: validationError });
         }
       }
-      res.json(
-        await updateClient(prisma, id, {
+      const updated = await updateClient(prisma, req.workspace.id, id, {
           ...(firstName !== undefined ? { firstName: String(firstName).trim() } : {}),
           ...(lastName !== undefined ? { lastName: String(lastName).trim() } : {}),
           ...(company !== undefined ? { company } : {}),
@@ -60,17 +60,18 @@ function createClientsRouter({ prisma, requireAuth }) {
           ...(city !== undefined ? { city: city || null } : {}),
           ...(status !== undefined ? { status } : {}),
           ...(clientType !== undefined ? { clientType } : {})
-        })
-      );
+      });
+      if (!updated) return res.status(404).json({ message: "Client introuvable." });
+      res.json(updated);
     } catch (error) {
       next(error);
     }
   });
 
-  router.delete("/:id", requireAuth, requireRole("admin", "director"), async (req, res, next) => {
+  router.delete("/:id", requireRole("admin", "director"), async (req, res, next) => {
     try {
       const { id } = req.params;
-      const result = await deleteClient(prisma, id);
+      const result = await deleteClient(prisma, req.workspace.id, id);
       if (!result) return res.status(404).json({ message: "Client introuvable." });
       res.json(result);
     } catch (error) {

@@ -6,6 +6,7 @@ const { prisma } = require("./prisma");
 const { loginWithCredentials, attachUser, revokeSession } = require("./auth");
 const { errorHandler } = require("./middleware/errorHandler");
 const { auditLogMiddleware } = require("./middleware/auditLog");
+const { requireWorkspace } = require("./middleware/workspace");
 const { registerRoutes } = require("./routes");
 
 const app = express();
@@ -50,7 +51,7 @@ app.use(cors({
     return callback(null, false);
   },
   methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization", "X-Client"],
+  allowedHeaders: ["Content-Type", "Authorization", "X-Client", "X-Workspace-Id"],
   credentials: true,
   optionsSuccessStatus: 204
 }));
@@ -65,7 +66,7 @@ app.get("/api/health", (_req, res) => {
   res.json({ ok: true, service: "backend" });
 });
 
-registerRoutes(app, { prisma, loginWithCredentials, requireAuth, requireAdmin, revokeSession });
+registerRoutes(app, { prisma, loginWithCredentials, requireAuth, requireWorkspace, requireAdmin, revokeSession });
 
 app.use(errorHandler);
 

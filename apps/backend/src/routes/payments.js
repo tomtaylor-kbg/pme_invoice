@@ -9,12 +9,13 @@ const {
 } = require("../services/invoicesService");
 const { requireRole } = require("../middleware/requireRole");
 
-function createPaymentsRouter({ prisma, requireAuth }) {
+function createPaymentsRouter({ prisma, requireAuth, requireWorkspace }) {
   const router = express.Router();
+  router.use(requireAuth, requireWorkspace);
 
-  router.get("/invoices/:invoiceId/payments", requireAuth, requireRole("admin", "receptionist"), async (req, res, next) => {
+  router.get("/invoices/:invoiceId/payments", requireRole("admin", "receptionist"), async (req, res, next) => {
     try {
-      const payments = await listInvoicePayments(prisma, req.params.invoiceId);
+      const payments = await listInvoicePayments(prisma, req.params.invoiceId, req.workspace.id);
       if (!payments) {
         return res.status(404).json({ message: "Facture introuvable." });
       }
@@ -24,7 +25,7 @@ function createPaymentsRouter({ prisma, requireAuth }) {
     }
   });
 
-  router.post("/invoices/:invoiceId/payments", requireAuth, requireRole("admin", "receptionist"), async (req, res, next) => {
+  router.post("/invoices/:invoiceId/payments", requireRole("admin", "receptionist"), async (req, res, next) => {
     try {
       const validationError = validatePaymentBody(req.body);
       if (validationError) {
@@ -34,7 +35,7 @@ function createPaymentsRouter({ prisma, requireAuth }) {
       const payment = await createInvoicePayment(prisma, req.params.invoiceId, {
         ...req.body,
         userId: req.user?.id
-      });
+      }, req.workspace.id);
 
       if (!payment) {
         return res.status(404).json({ message: "Facture introuvable." });
@@ -46,14 +47,14 @@ function createPaymentsRouter({ prisma, requireAuth }) {
     }
   });
 
-  router.patch("/payments/:id", requireAuth, requireRole("admin", "receptionist"), async (req, res, next) => {
+  router.patch("/payments/:id", requireRole("admin", "receptionist"), async (req, res, next) => {
     try {
       const validationError = validatePaymentBody(req.body, { requireAmount: false });
       if (validationError) {
         return res.status(400).json({ message: validationError });
       }
 
-      const payment = await updateInvoicePayment(prisma, req.params.id, { ...(req.body || {}), userId: req.user?.id });
+      const payment = await updateInvoicePayment(prisma, req.params.id, { ...(req.body || {}), userId: req.user?.id }, req.workspace.id);
       if (!payment) {
         return res.status(404).json({ message: "Paiement introuvable." });
       }
@@ -64,9 +65,9 @@ function createPaymentsRouter({ prisma, requireAuth }) {
     }
   });
 
-  router.delete("/payments/:id", requireAuth, requireRole("admin", "receptionist"), async (req, res, next) => {
+  router.delete("/payments/:id", requireRole("admin", "receptionist"), async (req, res, next) => {
     try {
-      const deleted = await deleteInvoicePayment(prisma, req.params.id);
+      const deleted = await deleteInvoicePayment(prisma, req.params.id, req.workspace.id);
       if (!deleted) {
         return res.status(404).json({ message: "Paiement introuvable." });
       }
@@ -76,9 +77,9 @@ function createPaymentsRouter({ prisma, requireAuth }) {
     }
   });
 
-  router.get("/payments/:id/receipt", requireAuth, requireRole("admin", "receptionist"), async (req, res, next) => {
+  router.get("/payments/:id/receipt", requireRole("admin", "receptionist"), async (req, res, next) => {
     try {
-      const receipt = await getPaymentReceipt(prisma, req.params.id);
+      const receipt = await getPaymentReceipt(prisma, req.params.id, req.workspace.id);
       if (!receipt) return res.status(404).json({ message: "Reçu introuvable." });
       res.json(receipt);
     } catch (error) { next(error); }

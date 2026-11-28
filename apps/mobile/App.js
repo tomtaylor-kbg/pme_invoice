@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import { request } from "./src/api";
+import { request, setCurrentWorkspaceId } from "./src/api";
 import { LoginScreen } from "./src/screens/LoginScreen";
 import { WorkspaceScreen } from "./src/screens/WorkspaceScreen";
 import { clearStoredCache, deleteStoredValue, getStoredValue, setStoredValue } from "./src/storage";
@@ -10,6 +10,15 @@ import { styles, ThemeProvider } from "./src/styles";
 const API_URL = (process.env.EXPO_PUBLIC_API_URL || "").trim().replace(/\/$/, "");
 const TOKEN_KEY = "facturation.mobile.session";
 const THEME_KEY = "facturation.mobile.theme";
+const WORKSPACE_KEY = "facturation.mobile.workspace";
+
+function selectWorkspace(user, storedId) {
+  const workspaces = Array.isArray(user?.workspaces) ? user.workspaces : [];
+  return workspaces.find((workspace) => workspace.id === storedId)
+    || workspaces.find((workspace) => workspace.isDefault)
+    || workspaces[0]
+    || null;
+}
 
 function AppContent() {
   const [bootstrap, setBootstrap] = useState({ status: "loading", apiUrl: API_URL, theme: "light", session: null });
@@ -17,13 +26,16 @@ function AppContent() {
 
   useEffect(() => {
     if (!bootstrapPromise.current) {
-      bootstrapPromise.current = Promise.all([getStoredValue(TOKEN_KEY), getStoredValue(THEME_KEY)]).then(async ([token, savedTheme]) => {
+      bootstrapPromise.current = Promise.all([getStoredValue(TOKEN_KEY), getStoredValue(THEME_KEY), getStoredValue(WORKSPACE_KEY)]).then(async ([token, savedTheme, savedWorkspaceId]) => {
         const apiUrl = API_URL;
         const theme = savedTheme === "dark" ? "dark" : "light";
         let session = null;
         if (apiUrl && token) {
           try {
-            session = { token, user: await request(apiUrl, "/api/auth/me", { token }) };
+            const user = await request(apiUrl, "/api/auth/me", { token });
+            const workspace = selectWorkspace(user, savedWorkspaceId);
+            setCurrentWorkspaceId(workspace?.id);
+            session = { token, user, workspaceId: workspace?.id || "" };
           } catch {
             await deleteStoredValue(TOKEN_KEY);
           }
@@ -40,7 +52,22 @@ function AppContent() {
     void setStoredValue(THEME_KEY, theme);
   }
 
-  return <ThemeProvider theme={bootstrap.theme}>{bootstrap.status === "loading" ? <SafeAreaView style={styles.safe}><View style={styles.loading}><ActivityIndicator size="large" color="#126f5b" /></View></SafeAreaView> : !bootstrap.apiUrl ? <SafeAreaView style={styles.safe}><View style={styles.setupInner}><Text style={styles.title}>Configuration indisponible</Text><Text style={styles.subtitle}>L’adresse EXPO_PUBLIC_API_URL n’est pas définie pour cette version de l’application.</Text></View></SafeAreaView> : !bootstrap.session ? <LoginScreen apiUrl={bootstrap.apiUrl} tokenKey={TOKEN_KEY} onLogin={(user, token) => setBootstrap((current) => ({ ...current, session: { user, token } }))} /> : <WorkspaceScreen apiUrl={bootstrap.apiUrl} token={bootstrap.session.token} user={bootstrap.session.user} theme={bootstrap.theme} onThemeChange={saveTheme} onUserChange={(user) => setBootstrap((current) => ({ ...current, session: { ...current.session, user } }))} onClearCache={clearStoredCache} onLogout={() => { void deleteStoredValue(TOKEN_KEY); setBootstrap((current) => ({ ...current, session: null })); }} appVersion="1.0.0" />}</ThemeProvider>;
+  function handleLogin(user, token) {
+    const workspace = selectWorkspace(user);
+    setCurrentWorkspaceId(workspace?.id);
+    if (workspace?.id) void setStoredValue(WORKSPACE_KEY, workspace.id);
+    setBootstrap((current) => ({ ...current, session: { user, token, workspaceId: workspace?.id || "" } }));
+  }
+
+  function switchWorkspace(workspaceId) {
+    const workspace = selectWorkspace(bootstrap.session?.user, workspaceId);
+    if (!workspace) return;
+    setCurrentWorkspaceId(workspace.id);
+    void setStoredValue(WORKSPACE_KEY, workspace.id);
+    setBootstrap((current) => ({ ...current, session: { ...current.session, workspaceId: workspace.id } }));
+  }
+
+  return <ThemeProvider theme={bootstrap.theme}>{bootstrap.status === "loading" ? <SafeAreaView style={styles.safe}><View style={styles.loading}><ActivityIndicator size="large" color="#126f5b" /></View></SafeAreaView> : !bootstrap.apiUrl ? <SafeAreaView style={styles.safe}><View style={styles.setupInner}><Text style={styles.title}>Configuration indisponible</Text><Text style={styles.subtitle}>L’adresse EXPO_PUBLIC_API_URL n’est pas définie pour cette version de l’application.</Text></View></SafeAreaView> : !bootstrap.session ? <LoginScreen apiUrl={bootstrap.apiUrl} tokenKey={TOKEN_KEY} onLogin={handleLogin} /> : <WorkspaceScreen key={bootstrap.session.workspaceId || "default-workspace"} apiUrl={bootstrap.apiUrl} token={bootstrap.session.token} user={bootstrap.session.user} workspaceId={bootstrap.session.workspaceId} theme={bootstrap.theme} onThemeChange={saveTheme} onUserChange={(user) => setBootstrap((current) => ({ ...current, session: { ...current.session, user } }))} onWorkspaceChange={switchWorkspace} onClearCache={clearStoredCache} onLogout={() => { setCurrentWorkspaceId(""); void deleteStoredValue(TOKEN_KEY); void deleteStoredValue(WORKSPACE_KEY); setBootstrap((current) => ({ ...current, session: null })); }} appVersion="1.0.0" />}</ThemeProvider>;
 }
 
 export default function App() {

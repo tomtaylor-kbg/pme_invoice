@@ -3,6 +3,24 @@ function toIso(value) {
   return new Date(value).toISOString();
 }
 
+function serializeCustomerSnapshot(record = {}) {
+  if (!record.customerName && !record.customerCompany && !record.customerEmail && !record.customerPhone && !record.customerAddress) {
+    return null;
+  }
+  return {
+    id: null,
+    firstName: record.customerName || "",
+    lastName: null,
+    displayName: record.customerName || record.customerCompany || "",
+    company: record.customerCompany || null,
+    email: record.customerEmail || "",
+    phone: record.customerPhone || null,
+    address: record.customerAddress || null,
+    clientType: record.customerCompany ? "company" : "individual",
+    isPunctual: true
+  };
+}
+
 function serializePayment(payment) {
   return {
     ...payment,
@@ -22,8 +40,10 @@ function serializePayment(payment) {
 }
 
 function serializeReceipt(receipt) {
+  const customer = serializeCustomerSnapshot(receipt);
   return {
     ...receipt,
+    customer,
     amount: Number(receipt.amount),
     balanceDue: Number(receipt.balanceDue),
     receivedAt: toIso(receipt.receivedAt),
@@ -36,8 +56,11 @@ function serializeInvoice(invoice) {
   const payments = (invoice.payments || []).map(serializePayment);
   const amountPaid = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
   const total = Number(invoice.total);
+  const customer = invoice.client || serializeCustomerSnapshot(invoice);
   return {
     ...invoice,
+    client: customer,
+    customer,
     total,
     taxRate: Number(invoice.taxRate ?? 20),
     issueDate: toIso(invoice.issueDate),
@@ -86,7 +109,7 @@ function serializeInvoiceList(invoice) {
       displayName: [invoice.client.firstName, invoice.client.lastName].filter(Boolean).join(" ").trim(),
       company: invoice.client.company,
       clientType: invoice.client.clientType
-    } : null,
+    } : serializeCustomerSnapshot(invoice),
     creator: invoice.creator ? {
       id: invoice.creator.id,
       name: invoice.creator.name,
@@ -124,9 +147,24 @@ function serializeClient(client) {
 
 function serializeUser(user) {
   const safeUser = { ...user };
+  const memberships = Array.isArray(safeUser.memberships) ? safeUser.memberships : [];
   delete safeUser.passwordHash;
+  delete safeUser.memberships;
   return {
     ...safeUser,
+    workspaces: memberships
+      .filter((membership) => membership.status === "active" && membership.workspace?.status === "active")
+      .map((membership) => ({
+        id: membership.workspace.id,
+        organizationId: membership.workspace.organizationId,
+        name: membership.workspace.name,
+        code: membership.workspace.code,
+        type: membership.workspace.type,
+        status: membership.workspace.status,
+        isDefault: membership.workspace.isDefault,
+        role: membership.role,
+        membershipId: membership.id
+      })),
     createdAt: toIso(safeUser.createdAt),
     updatedAt: toIso(safeUser.updatedAt)
   };

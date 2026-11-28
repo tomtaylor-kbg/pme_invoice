@@ -112,7 +112,7 @@ export function AppLayout() {
     document.addEventListener("pointerdown", closeOpenMenus);
     return () => document.removeEventListener("pointerdown", closeOpenMenus);
   }, []);
-  const { token, user, data, logout, theme, toggleTheme, toasts, dismissToast, workspaceSettings } = useWorkspace();
+  const { token, user, data, logout, theme, toggleTheme, toasts, dismissToast, workspaceSettings, workspaces, currentWorkspace, switchWorkspace } = useWorkspace();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem("facturation_sidebar") === "collapsed");
   const [activeOrderCount, setActiveOrderCount] = useState(0);
   const [pendingNeedCount, setPendingNeedCount] = useState(0);
@@ -221,6 +221,12 @@ export function AppLayout() {
               <p>{roleLabel}</p>
             </div>
             <div className="topbar-actions">
+              {workspaces.length > 1 && <label className="workspace-switcher">
+                <span>Bureau</span>
+                <select value={currentWorkspace?.id || ""} onChange={(event) => { void switchWorkspace(event.target.value); }} aria-label="Bureau actif">
+                  {workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name} · {workspace.code}</option>)}
+                </select>
+              </label>}
               {["admin", "director"].includes(displayRole) && <NavLink to="/tools" className={({ isActive }) => `topbar-action${isActive ? " active" : ""}`} title="Paramètres">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm8 3.5-1.8-.7a6.7 6.7 0 0 0-.5-1.2l.8-1.8-1.8-1.8-1.8.8a6.7 6.7 0 0 0-1.2-.5L13 5h-2l-.7 1.8a6.7 6.7 0 0 0-1.2.5l-1.8-.8-1.8 1.8.8 1.8a6.7 6.7 0 0 0-.5 1.2L4 12v2l1.8.7c.1.4.3.8.5 1.2l-.8 1.8 1.8 1.8 1.8-.8c.4.2.8.4 1.2.5L11 21h2l.7-1.8c.4-.1.8-.3 1.2-.5l1.8.8 1.8-1.8-.8-1.8c.2-.4.4-.8.5-1.2L20 14v-2Z" /></svg>
                 <span>Paramètres</span>

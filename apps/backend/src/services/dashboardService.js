@@ -6,8 +6,8 @@ function isMissingPaymentTableError(error) {
   return error?.code === "P2021" || String(error?.message || "").includes("public.Payment");
 }
 
-async function getDashboardData(prisma, user) {
-  await syncOverdueInvoices(prisma);
+async function getDashboardData(prisma, user, workspaceId) {
+  await syncOverdueInvoices(prisma, workspaceId);
   const now = new Date();
   const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const nextDay = new Date(day);
@@ -15,23 +15,23 @@ async function getDashboardData(prisma, user) {
   const paymentModel = prisma.payment;
   const canViewAllDisbursements = ["admin", "director", "receptionist"].includes(user?.role);
   const [users, clients, invoices, paidInvoices, overdueInvoices, totalAmount, payments, collectedAmount, dailyCollectedAmounts, recentInvoices, outstandingInvoices, cashDisbursements, dailyCash] = await Promise.all([
-    prisma.user.count(),
-    prisma.client.count(),
-    prisma.invoice.count(),
-    prisma.invoice.count({ where: { status: "paid" } }),
-    prisma.invoice.count({ where: { status: "overdue" } }),
-    prisma.invoice.aggregate({ _sum: { total: true } }),
-    paymentModel?.count ? paymentModel.count().catch((error) => { if (!isMissingPaymentTableError(error)) throw error; return 0; }) : Promise.resolve(0),
-    paymentModel?.aggregate ? paymentModel.aggregate({ _sum: { amount: true } }).catch((error) => { if (!isMissingPaymentTableError(error)) throw error; return { _sum: { amount: 0 } }; }) : Promise.resolve({ _sum: { amount: 0 } }),
-    getDailyCollectedAmounts(paymentModel, day, nextDay),
-    getRecentInvoices(prisma, day, nextDay),
-    getOutstandingInvoices(prisma),
+    prisma.user.count({ where: { memberships: { some: { workspaceId, status: "active" } } } }),
+    prisma.client.count({ where: { workspaceId } }),
+    prisma.invoice.count({ where: { workspaceId } }),
+    prisma.invoice.count({ where: { workspaceId, status: "paid" } }),
+    prisma.invoice.count({ where: { workspaceId, status: "overdue" } }),
+    prisma.invoice.aggregate({ where: { workspaceId }, _sum: { total: true } }),
+    paymentModel?.count ? paymentModel.count({ where: { workspaceId } }).catch((error) => { if (!isMissingPaymentTableError(error)) throw error; return 0; }) : Promise.resolve(0),
+    paymentModel?.aggregate ? paymentModel.aggregate({ where: { workspaceId }, _sum: { amount: true } }).catch((error) => { if (!isMissingPaymentTableError(error)) throw error; return { _sum: { amount: 0 } }; }) : Promise.resolve({ _sum: { amount: 0 } }),
+    getDailyCollectedAmounts(paymentModel, day, nextDay, workspaceId),
+    getRecentInvoices(prisma, day, nextDay, workspaceId),
+    getOutstandingInvoices(prisma, workspaceId),
     prisma.cashDisbursement.findMany({
-      where: { ...(canViewAllDisbursements ? {} : { userId: user?.id || "" }), paidAt: { gte: day, lt: nextDay } },
+      where: { workspaceId, ...(canViewAllDisbursements ? {} : { userId: user?.id || "" }), paidAt: { gte: day, lt: nextDay } },
       orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }],
       select: { id: true, number: true, amount: true, currency: true, beneficiary: true, reason: true, paidAt: true, createdAt: true }
     }),
-    getDailyReport(prisma, user, now)
+    getDailyReport(prisma, user, now, workspaceId)
   ]);
 
   const cashBalance = { CDF: 0, USD: 0, ...(dailyCash.totals || {}) };
@@ -54,10 +54,10 @@ async function getDashboardData(prisma, user) {
   };
 }
 
-async function getDailyCollectedAmounts(paymentModel, day, nextDay) {
+async function getDailyCollectedAmounts(paymentModel, day, nextDay, workspaceId) {
   if (!paymentModel?.findMany) return {};
   try {
-    const payments = await paymentModel.findMany({ where: { paidAt: { gte: day, lt: nextDay } }, select: { amount: true, invoice: { select: { currency: true } } } });
+    const payments = await paymentModel.findMany({ where: { workspaceId, paidAt: { gte: day, lt: nextDay } }, select: { amount: true, invoice: { select: { currency: true } } } });
     return payments.reduce((totals, payment) => {
       const currency = payment.invoice?.currency || "EUR";
       totals[currency] = Number(totals[currency] || 0) + Number(payment.amount || 0);
@@ -69,34 +69,34 @@ async function getDailyCollectedAmounts(paymentModel, day, nextDay) {
   }
 }
 
-async function getRecentInvoices(prisma, day, nextDay) {
+async function getRecentInvoices(prisma, day, nextDay, workspaceId) {
   const select = {
-    id: true, number: true, clientId: true, userId: true, status: true, currency: true,
+    id: true, number: true, clientId: true, customerName: true, customerCompany: true, customerEmail: true, customerPhone: true, customerAddress: true, userId: true, status: true, currency: true,
     issueDate: true, dueDate: true, total: true, taxRate: true, notes: true, createdAt: true, updatedAt: true,
     client: { select: { id: true, firstName: true, lastName: true, company: true, clientType: true } },
     creator: { select: { id: true, name: true, email: true, role: true } }
   };
   try {
-    return (await prisma.invoice.findMany({ where: { issueDate: { gte: day, lt: nextDay }, status: { notIn: ["draft", "cancelled"] } }, orderBy: [{ issueDate: "desc" }, { createdAt: "desc" }], select: { ...select, payments: { select: { id: true, amount: true, method: true, paidAt: true, createdAt: true } } } })).map(serializeInvoiceDashboard);
+    return (await prisma.invoice.findMany({ where: { workspaceId, issueDate: { gte: day, lt: nextDay }, status: { notIn: ["draft", "cancelled"] } }, orderBy: [{ issueDate: "desc" }, { createdAt: "desc" }], select: { ...select, payments: { select: { id: true, amount: true, method: true, paidAt: true, createdAt: true } } } })).map(serializeInvoiceDashboard);
   } catch (error) {
     if (!isMissingPaymentTableError(error)) throw error;
-    return (await prisma.invoice.findMany({ where: { issueDate: { gte: day, lt: nextDay }, status: { notIn: ["draft", "cancelled"] } }, orderBy: [{ issueDate: "desc" }, { createdAt: "desc" }], select })).map(serializeInvoiceDashboard);
+    return (await prisma.invoice.findMany({ where: { workspaceId, issueDate: { gte: day, lt: nextDay }, status: { notIn: ["draft", "cancelled"] } }, orderBy: [{ issueDate: "desc" }, { createdAt: "desc" }], select })).map(serializeInvoiceDashboard);
   }
 }
 
-async function getOutstandingInvoices(prisma) {
+async function getOutstandingInvoices(prisma, workspaceId) {
   const select = {
-    id: true, number: true, clientId: true, userId: true, status: true, currency: true,
+    id: true, number: true, clientId: true, customerName: true, customerCompany: true, customerEmail: true, customerPhone: true, customerAddress: true, userId: true, status: true, currency: true,
     issueDate: true, dueDate: true, total: true, taxRate: true, notes: true, createdAt: true, updatedAt: true,
     client: { select: { id: true, firstName: true, lastName: true, company: true, clientType: true } },
     creator: { select: { id: true, name: true, email: true, role: true } }
   };
   try {
-    const invoices = await prisma.invoice.findMany({ where: { status: { notIn: ["draft", "cancelled"] } }, orderBy: [{ dueDate: "asc" }, { issueDate: "desc" }], select: { ...select, payments: { select: { id: true, amount: true, method: true, paidAt: true, createdAt: true } } } });
+    const invoices = await prisma.invoice.findMany({ where: { workspaceId, status: { notIn: ["draft", "cancelled"] } }, orderBy: [{ dueDate: "asc" }, { issueDate: "desc" }], select: { ...select, payments: { select: { id: true, amount: true, method: true, paidAt: true, createdAt: true } } } });
     return invoices.map(serializeInvoiceDashboard).filter((invoice) => Number(invoice.balanceDue || 0) > 0);
   } catch (error) {
     if (!isMissingPaymentTableError(error)) throw error;
-    const invoices = await prisma.invoice.findMany({ where: { status: { notIn: ["draft", "cancelled", "paid"] } }, orderBy: [{ dueDate: "asc" }, { issueDate: "desc" }], select });
+    const invoices = await prisma.invoice.findMany({ where: { workspaceId, status: { notIn: ["draft", "cancelled", "paid"] } }, orderBy: [{ dueDate: "asc" }, { issueDate: "desc" }], select });
     return invoices.map(serializeInvoiceDashboard).filter((invoice) => Number(invoice.balanceDue || 0) > 0);
   }
 }

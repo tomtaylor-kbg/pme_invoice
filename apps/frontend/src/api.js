@@ -1,11 +1,14 @@
 const API_BASE = import.meta.env.VITE_API_URL || "";
+const WORKSPACE_STORAGE_KEY = "facturation_current_workspace";
 
 async function request(path, { token, method = "GET", body } = {}) {
+  const workspaceId = typeof window !== "undefined" ? window.localStorage.getItem(WORKSPACE_STORAGE_KEY) : "";
   const response = await fetch(`${API_BASE}${path}`, {
     method,
     credentials: "include",
     headers: {
       "Content-Type": "application/json",
+      ...(workspaceId ? { "X-Workspace-Id": workspaceId } : {}),
     },
     body: body ? JSON.stringify(body) : undefined
   });
@@ -32,6 +35,14 @@ export function logout(token) {
 
 export function getMe(token) {
   return request("/api/auth/me", { token });
+}
+
+export function getWorkspaces(token) {
+  return request("/api/workspaces", { token });
+}
+
+export function createWorkspace(token, data) {
+  return request("/api/workspaces", { token, method: "POST", body: data });
 }
 
 export function getDashboard(token) {

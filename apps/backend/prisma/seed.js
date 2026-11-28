@@ -43,9 +43,41 @@ const DEFAULT_WORKSPACE_SETTINGS = {
 async function ensureWorkspaceSettings() {
   await prisma.workspaceSetting.upsert({
     where: { id: "singleton" },
-    update: {},
-    create: { id: "singleton", ...DEFAULT_WORKSPACE_SETTINGS }
+    update: { workspaceId: "bureau_main" },
+    create: { id: "singleton", workspaceId: "bureau_main", ...DEFAULT_WORKSPACE_SETTINGS }
   });
+}
+
+async function ensureMainOrganizationAndBureau() {
+  await prisma.organization.upsert({
+    where: { id: "org_main" },
+    update: {},
+    create: { id: "org_main", name: "Organisation principale", status: "active" }
+  });
+  await prisma.workspace.upsert({
+    where: { id: "bureau_main" },
+    update: {},
+    create: {
+      id: "bureau_main",
+      organizationId: "org_main",
+      name: "Bureau principal",
+      code: "MAIN",
+      type: "headquarters",
+      status: "active",
+      isDefault: true
+    }
+  });
+}
+
+async function ensureWorkspaceMemberships() {
+  const users = await prisma.user.findMany({ select: { id: true, role: true, status: true } });
+  for (const user of users) {
+    await prisma.workspaceMembership.upsert({
+      where: { userId_workspaceId: { userId: user.id, workspaceId: "bureau_main" } },
+      update: { role: user.role, status: user.status },
+      create: { userId: user.id, workspaceId: "bureau_main", role: user.role, status: user.status }
+    });
+  }
 }
 
 async function ensureInitialAdmin() {
@@ -81,17 +113,18 @@ async function ensureInitialAdmin() {
 async function ensureDemoInvoice(user) {
   const year = new Date().getFullYear();
   const number = `DEMO-${year}-0001`;
-  const existingInvoice = await prisma.invoice.findUnique({ where: { number } });
+  const existingInvoice = await prisma.invoice.findFirst({ where: { number, workspaceId: "bureau_main" } });
   if (existingInvoice) {
     console.log(`Demo invoice ${number} already exists; it was left unchanged.`);
     return;
   }
 
   const clientEmail = "contact@papeterie-exemple.com";
-  let client = await prisma.client.findFirst({ where: { email: clientEmail } });
+  let client = await prisma.client.findFirst({ where: { email: clientEmail, workspaceId: "bureau_main" } });
   if (!client) {
     client = await prisma.client.create({
       data: {
+        workspaceId: "bureau_main",
         firstName: "Nadia",
         lastName: "Mbuya",
         company: "Papeterie Exemple",
@@ -107,6 +140,7 @@ async function ensureDemoInvoice(user) {
   await prisma.$transaction(async (tx) => {
     const invoice = await tx.invoice.create({
       data: {
+        workspaceId: "bureau_main",
         number,
         clientId: client.id,
         userId: user?.id,
@@ -129,6 +163,7 @@ async function ensureDemoInvoice(user) {
     await tx.payment.create({
       data: {
         invoiceId: invoice.id,
+        workspaceId: "bureau_main",
         userId: user?.id,
         amount: 1740,
         method: "bank_transfer",
@@ -139,13 +174,13 @@ async function ensureDemoInvoice(user) {
     });
 
     const counter = await tx.invoiceCounter.findUnique({
-      where: { prefix_year: { prefix: "DEMO", year } }
+        where: { workspaceId_prefix_year: { workspaceId: "bureau_main", prefix: "DEMO", year } }
     });
     const nextSequence = Math.max(counter?.currentSequence || 0, 1);
     await tx.invoiceCounter.upsert({
-      where: { prefix_year: { prefix: "DEMO", year } },
+      where: { workspaceId_prefix_year: { workspaceId: "bureau_main", prefix: "DEMO", year } },
       update: { currentSequence: nextSequence },
-      create: { prefix: "DEMO", year, currentSequence: nextSequence }
+      create: { workspaceId: "bureau_main", prefix: "DEMO", year, currentSequence: nextSequence }
     });
   });
   console.log(`Demo invoice ${number} created.`);
@@ -156,8 +191,10 @@ async function main() {
     throw new Error("Demo data is disabled in production.");
   }
 
+  await ensureMainOrganizationAndBureau();
   await ensureWorkspaceSettings();
   const initialAdmin = await ensureInitialAdmin();
+  await ensureWorkspaceMemberships();
 
   if (demoMode) {
     await ensureDemoInvoice(initialAdmin);

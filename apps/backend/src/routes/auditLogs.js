@@ -1,12 +1,12 @@
 const express = require("express");
 const { parsePagination, paginateResult } = require("../utils/pagination");
 
-function createAuditLogsRouter({ prisma, requireAuth }) {
+function createAuditLogsRouter({ prisma, requireAuth, requireWorkspace }) {
   const router = express.Router();
 
-  router.get("/", requireAuth, async (req, res, next) => {
+  router.get("/", requireAuth, requireWorkspace, async (req, res, next) => {
     try {
-      const where = ["admin", "director"].includes(req.user?.role) ? {} : { userId: req.user.id };
+      const where = { workspaceId: req.workspace.id, ...(["admin", "director"].includes(req.user?.role) ? {} : { userId: req.user.id }) };
       const pagination = parsePagination(req.query);
       const records = await prisma.auditLog.findMany({
         where,

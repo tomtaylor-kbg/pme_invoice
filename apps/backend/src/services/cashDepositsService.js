@@ -9,29 +9,29 @@ function serialize(record) {
   return { ...record, amount: Number(record.amount), amountCdf, amountUsd, validatedAt: record.validatedAt?.toISOString() || null, cancelledAt: record.cancelledAt?.toISOString() || null, createdAt: record.createdAt.toISOString(), updatedAt: record.updatedAt.toISOString(), creator: record.creator ? { id: record.creator.id, name: record.creator.name, email: record.creator.email, role: record.creator.role } : null, cashMovements: (record.cashMovements || []).map((movement) => ({ id: movement.id, type: movement.type, amount: Number(movement.amount), currency: movement.currency })) };
 }
 
-async function listCashDeposits(prisma, pagination = null) { const records = await prisma.cashDeposit.findMany({ include: include(), orderBy: [{ createdAt: "desc" }], ...(pagination ? { skip: pagination.skip, take: pagination.take } : {}) }); const items = records.map(serialize); return pagination ? paginateResult(items, await prisma.cashDeposit.count(), pagination) : items; }
+async function listCashDeposits(prisma, workspaceId, pagination = null) { const records = await prisma.cashDeposit.findMany({ where: { workspaceId }, include: include(), orderBy: [{ createdAt: "desc" }], ...(pagination ? { skip: pagination.skip, take: pagination.take } : {}) }); const items = records.map(serialize); return pagination ? paginateResult(items, await prisma.cashDeposit.count({ where: { workspaceId } }), pagination) : items; }
 
-async function createCashDeposit(prisma, data, userId) {
+async function createCashDeposit(prisma, data, userId, workspaceId) {
   const created = await prisma.$transaction(async (tx) => {
-    const session = await tx.cashRegisterSession.findFirst({ where: { status: "open" }, orderBy: { openedAt: "desc" } });
+    const session = await tx.cashRegisterSession.findFirst({ where: { workspaceId, status: "open" }, orderBy: { openedAt: "desc" } });
     if (!session) { const error = new Error("Ouvrez une session de caisse avant de créer un versement."); error.code = "CASH_SESSION_REQUIRED"; throw error; }
     const year = new Date().getUTCFullYear();
-    const counter = await tx.cashDepositCounter.upsert({ where: { year }, create: { year, currentSequence: 1 }, update: { currentSequence: { increment: 1 } } });
+    const counter = await tx.cashDepositCounter.upsert({ where: { workspaceId_year: { workspaceId, year } }, create: { workspaceId, year, currentSequence: 1 }, update: { currentSequence: { increment: 1 } } });
     const amountCdf = Number(data.amountCdf || 0).toFixed(2);
     const amountUsd = Number(data.amountUsd || 0).toFixed(2);
     const legacyCurrency = Number(amountCdf) > 0 ? "CDF" : "USD";
     const legacyAmount = Number(amountCdf) > 0 ? amountCdf : amountUsd;
-    return tx.cashDeposit.create({ data: { number: depositNumber(year, counter.currentSequence), userId: userId || null, cashSessionId: session.id, amount: new Prisma.Decimal(legacyAmount), currency: legacyCurrency, amountCdf: new Prisma.Decimal(amountCdf), amountUsd: new Prisma.Decimal(amountUsd), destination: data.destination, reason: String(data.reason).trim(), reference: String(data.reference || "").trim() || null, notes: String(data.notes || "").trim() || null }, include: include() });
+    return tx.cashDeposit.create({ data: { workspaceId, number: depositNumber(year, counter.currentSequence), userId: userId || null, cashSessionId: session.id, amount: new Prisma.Decimal(legacyAmount), currency: legacyCurrency, amountCdf: new Prisma.Decimal(amountCdf), amountUsd: new Prisma.Decimal(amountUsd), destination: data.destination, reason: String(data.reason).trim(), reference: String(data.reference || "").trim() || null, notes: String(data.notes || "").trim() || null }, include: include() });
   });
   return serialize(created);
 }
 
-async function validateCashDeposit(prisma, id, userId) {
+async function validateCashDeposit(prisma, id, userId, workspaceId) {
   const result = await prisma.$transaction(async (tx) => {
-    const deposit = await tx.cashDeposit.findUnique({ where: { id }, include: { cashSession: { include: { movements: true } } } });
+    const deposit = await tx.cashDeposit.findFirst({ where: { id, workspaceId }, include: { cashSession: { include: { movements: true } } } });
     if (!deposit) return null;
     if (deposit.status !== "draft") throw new Error("Seul un versement en brouillon peut être validé.");
-    const session = await tx.cashRegisterSession.findFirst({ where: { id: deposit.cashSessionId || "", status: "open" }, include: { movements: true } });
+    const session = await tx.cashRegisterSession.findFirst({ where: { id: deposit.cashSessionId || "", workspaceId, status: "open" }, include: { movements: true } });
     if (!session) throw new Error("La session de caisse du versement n’est plus ouverte.");
     const balances = session.openingBalances && typeof session.openingBalances === "object" ? Object.fromEntries(Object.entries(session.openingBalances).map(([key, value]) => [key, Number(value || 0)])) : { [session.currency || "EUR"]: Number(session.openingBalance || 0) };
     for (const movement of session.movements) { const currency = movement.currency || session.currency || "EUR"; balances[currency] = Number(balances[currency] || 0) + (movement.type === "in" ? Number(movement.amount) : -Number(movement.amount)); }
@@ -45,24 +45,24 @@ async function validateCashDeposit(prisma, id, userId) {
       }
     }
     for (const { currency, amount } of amounts) {
-      await tx.cashRegisterMovement.create({ data: { sessionId: session.id, userId, type: "out", amount, currency, cashDepositId: deposit.id, description: `Versement ${deposit.number} · ${deposit.destination} · ${deposit.reason}` } });
+      await tx.cashRegisterMovement.create({ data: { workspaceId, sessionId: session.id, userId, type: "out", amount, currency, cashDepositId: deposit.id, description: `Versement ${deposit.number} · ${deposit.destination} · ${deposit.reason}` } });
     }
     return tx.cashDeposit.update({ where: { id }, data: { status: "validated", validatedAt: new Date() }, include: include() });
   });
   return result ? serialize(result) : null;
 }
 
-async function cancelCashDeposit(prisma, id, userId) {
-  const deposit = await prisma.cashDeposit.findUnique({ where: { id } });
+async function cancelCashDeposit(prisma, id, userId, workspaceId) {
+  const deposit = await prisma.cashDeposit.findFirst({ where: { id, workspaceId } });
   if (!deposit) return null;
   if (deposit.status === "cancelled") return serialize(deposit);
   return serialize(await prisma.$transaction(async (tx) => {
     if (deposit.status === "validated") {
-      const session = await tx.cashRegisterSession.findFirst({ where: { id: deposit.cashSessionId || "", status: "open" } });
+      const session = await tx.cashRegisterSession.findFirst({ where: { id: deposit.cashSessionId || "", workspaceId, status: "open" } });
       if (!session) throw new Error("Ouvrez la session de caisse du versement pour pouvoir l’annuler.");
       const amounts = [{ currency: "CDF", amount: deposit.amountCdf ?? (deposit.currency === "CDF" ? deposit.amount : 0) }, { currency: "USD", amount: deposit.amountUsd ?? (deposit.currency === "USD" ? deposit.amount : 0) }].filter(({ amount }) => Number(amount || 0) > 0);
       for (const { currency, amount } of amounts) {
-        await tx.cashRegisterMovement.create({ data: { sessionId: session.id, userId, type: "in", amount, currency, description: `Annulation du versement ${deposit.number} · ${deposit.destination}` } });
+        await tx.cashRegisterMovement.create({ data: { workspaceId, sessionId: session.id, userId, type: "in", amount, currency, description: `Annulation du versement ${deposit.number} · ${deposit.destination}` } });
       }
     }
     return tx.cashDeposit.update({ where: { id }, data: { status: "cancelled", cancelledAt: new Date() }, include: include() });

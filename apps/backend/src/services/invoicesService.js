@@ -72,6 +72,16 @@ function normalizePaymentMethod(value) {
   return ["cash", "card", "bank_transfer", "mobile_money", "check", "other"].includes(method) ? method : "cash";
 }
 
+function normalizeCustomerSnapshot(data = {}) {
+  return {
+    customerName: String(data.manualClientName || data.customerName || "").trim() || null,
+    customerCompany: String(data.manualClientCompany || data.customerCompany || "").trim() || null,
+    customerEmail: String(data.manualClientEmail || data.customerEmail || "").trim() || null,
+    customerPhone: String(data.manualClientPhone || data.customerPhone || "").trim() || null,
+    customerAddress: String(data.manualClientAddress || data.customerAddress || "").trim() || null
+  };
+}
+
 function paymentInclude() {
   return {
     recorder: true,
@@ -110,6 +120,11 @@ function invoiceListSelect(prisma, includePayments = true) {
     total: true,
     taxRate: true,
     notes: true,
+    customerName: true,
+    customerCompany: true,
+    customerEmail: true,
+    customerPhone: true,
+    customerAddress: true,
     createdAt: true,
     updatedAt: true,
     client: { select: { id: true, firstName: true, lastName: true, company: true, clientType: true } },
@@ -129,11 +144,11 @@ function inferUnpaidStatus(invoice) {
   return invoice.dueDate < cutoff ? "overdue" : "sent";
 }
 
-async function syncInvoicePaymentStatus(prisma, invoiceId) {
+async function syncInvoicePaymentStatus(prisma, invoiceId, workspaceId) {
   let invoice;
   try {
-    invoice = await prisma.invoice.findUnique({
-      where: { id: invoiceId },
+    invoice = await prisma.invoice.findFirst({
+      where: { id: invoiceId, ...(workspaceId ? { workspaceId } : {}) },
       include: {
         payments: true
       }
@@ -142,8 +157,8 @@ async function syncInvoicePaymentStatus(prisma, invoiceId) {
     if (!isMissingPaymentTableError(error)) {
       throw error;
     }
-    invoice = await prisma.invoice.findUnique({
-      where: { id: invoiceId }
+    invoice = await prisma.invoice.findFirst({
+      where: { id: invoiceId, ...(workspaceId ? { workspaceId } : {}) }
     });
   }
 
@@ -168,10 +183,11 @@ async function syncInvoicePaymentStatus(prisma, invoiceId) {
   return nextStatus;
 }
 
-async function syncOverdueInvoices(prisma) {
+async function syncOverdueInvoices(prisma, workspaceId) {
   const cutoff = getUtcDayStart();
   const result = await prisma.invoice.updateMany({
     where: {
+      ...(workspaceId ? { workspaceId } : {}),
       status: "sent",
       dueDate: { lt: cutoff }
     },
@@ -183,30 +199,32 @@ async function syncOverdueInvoices(prisma) {
   return result.count;
 }
 
-async function listInvoices(prisma, pagination = null) {
-  await syncOverdueInvoices(prisma);
+async function listInvoices(prisma, workspaceId, pagination = null) {
+  await syncOverdueInvoices(prisma, workspaceId);
 
   let invoices;
   try {
-    invoices = await prisma.invoice.findMany({ orderBy: { createdAt: "desc" }, ...(pagination ? { skip: pagination.skip, take: pagination.take } : {}), select: invoiceListSelect(prisma) });
+    invoices = await prisma.invoice.findMany({ where: workspaceId ? { workspaceId } : undefined, orderBy: { createdAt: "desc" }, ...(pagination ? { skip: pagination.skip, take: pagination.take } : {}), select: invoiceListSelect(prisma) });
   } catch (error) {
     if (!isMissingPaymentTableError(error)) {
       throw error;
     }
     invoices = await prisma.invoice.findMany({
+      where: workspaceId ? { workspaceId } : undefined,
       orderBy: { createdAt: "desc" },
       ...(pagination ? { skip: pagination.skip, take: pagination.take } : {}), select: invoiceListSelect(prisma, false)
     });
   }
 
   const items = invoices.map(serializeInvoiceList);
-  return pagination ? paginateResult(items, await prisma.invoice.count(), pagination) : items;
+  return pagination ? paginateResult(items, await prisma.invoice.count({ where: workspaceId ? { workspaceId } : undefined }), pagination) : items;
 }
 
-async function getInvoiceSummary(prisma) {
-  await syncOverdueInvoices(prisma);
+async function getInvoiceSummary(prisma, workspaceId) {
+  await syncOverdueInvoices(prisma, workspaceId);
   const groups = await prisma.invoice.groupBy({
     by: ["status", "currency"],
+    where: workspaceId ? { workspaceId } : undefined,
     _count: { _all: true },
     _sum: { total: true }
   });
@@ -225,14 +243,15 @@ async function getInvoiceSummary(prisma) {
   return summary;
 }
 
-async function getInvoice(prisma, id) {
-  const invoice = await prisma.invoice.findUnique({ where: { id }, include: invoiceInclude(prisma) });
+async function getInvoice(prisma, id, workspaceId) {
+  const invoice = await prisma.invoice.findFirst({ where: { id, ...(workspaceId ? { workspaceId } : {}) }, include: invoiceInclude(prisma) });
   return invoice ? serializeInvoice(invoice) : null;
 }
 
-async function getMaxExistingSequence(prisma, prefix, year) {
+async function getMaxExistingSequence(prisma, prefix, year, workspaceId) {
   const invoices = await prisma.invoice.findMany({
     where: {
+      ...(workspaceId ? { workspaceId } : {}),
       number: {
         startsWith: `${normalizeInvoicePrefix(prefix)}-${year}-`
       }
@@ -245,50 +264,56 @@ async function getMaxExistingSequence(prisma, prefix, year) {
   return invoices.reduce((max, invoice) => Math.max(max, parseInvoiceSequence(invoice.number, prefix, year)), 0);
 }
 
-async function previewNextInvoiceNumber(prisma, data = {}) {
+async function previewNextInvoiceNumber(prisma, workspaceId, data = {}) {
   const issueDate = data.issueDate ? new Date(data.issueDate) : new Date();
   const prefix = resolveInvoicePrefix(data);
   const year = issueDate.getUTCFullYear();
   const counter = await prisma.invoiceCounter.findUnique({
-    where: {
-      prefix_year: {
+    where: workspaceId ? {
+      workspaceId_prefix_year: {
+        workspaceId,
         prefix,
         year
       }
-    }
+    } : { prefix_year: { prefix, year } }
   });
 
-  const nextSequence = counter ? counter.currentSequence + 1 : (await getMaxExistingSequence(prisma, prefix, year)) + 1;
+  const nextSequence = counter ? counter.currentSequence + 1 : (await getMaxExistingSequence(prisma, prefix, year, workspaceId)) + 1;
   return buildInvoiceNumber(prefix, year, nextSequence);
 }
 
-async function createInvoice(prisma, data) {
+async function createInvoice(prisma, data, workspaceId) {
   const lines = Array.isArray(data.lines) ? data.lines.map(normalizeInvoiceLine) : [];
   const taxRate = data.taxRate !== undefined ? toNumber(data.taxRate, 20) : 20;
   const issueDate = data.issueDate ? new Date(data.issueDate) : new Date();
   const dueDate = data.dueDate ? new Date(data.dueDate) : new Date();
   const prefix = resolveInvoicePrefix(data);
   const year = issueDate.getUTCFullYear();
+  if (workspaceId && data.clientId) {
+    const client = await prisma.client.findFirst({ where: { id: data.clientId, workspaceId }, select: { id: true } });
+    if (!client) throw new Error("Le client sélectionné n’appartient pas à ce Bureau.");
+  }
+  if (workspaceId && data.deliveryNoteId) {
+    const deliveryNote = await prisma.deliveryNote.findFirst({ where: { id: data.deliveryNoteId, workspaceId }, select: { id: true } });
+    if (!deliveryNote) throw new Error("Le bon de livraison sélectionné n’appartient pas à ce Bureau.");
+  }
 
   const created = await prisma.$transaction(async (tx) => {
-    const existingCounter = await tx.invoiceCounter.findUnique({
-      where: {
-        prefix_year: {
-          prefix,
-          year
-        }
+    const counterWhere = workspaceId ? {
+      workspaceId_prefix_year: {
+        workspaceId,
+        prefix,
+        year
       }
+    } : { prefix_year: { prefix, year } };
+    const existingCounter = await tx.invoiceCounter.findUnique({
+      where: counterWhere
     });
 
     let nextSequence;
     if (existingCounter) {
       const counter = await tx.invoiceCounter.update({
-        where: {
-          prefix_year: {
-            prefix,
-            year
-          }
-        },
+        where: counterWhere,
         data: {
           currentSequence: {
             increment: 1
@@ -297,10 +322,11 @@ async function createInvoice(prisma, data) {
       });
       nextSequence = counter.currentSequence;
     } else {
-      nextSequence = (await getMaxExistingSequence(tx, prefix, year)) + 1;
+      nextSequence = (await getMaxExistingSequence(tx, prefix, year, workspaceId)) + 1;
       try {
         await tx.invoiceCounter.create({
           data: {
+            ...(workspaceId ? { workspaceId } : {}),
             prefix,
             year,
             currentSequence: nextSequence
@@ -309,12 +335,7 @@ async function createInvoice(prisma, data) {
       } catch (error) {
         if (error?.code === "P2002") {
           const counter = await tx.invoiceCounter.update({
-            where: {
-              prefix_year: {
-                prefix,
-                year
-              }
-            },
+            where: counterWhere,
             data: {
               currentSequence: {
                 increment: 1
@@ -328,28 +349,15 @@ async function createInvoice(prisma, data) {
       }
     }
 
-    let clientId = data.clientId;
-    if (!clientId && data.manualClientName) {
-      const nameParts = String(data.manualClientName).trim().replace(/\s+/g, " ").split(" ");
-      const firstName = nameParts.shift() || "Client";
-      const lastName = nameParts.join(" ") || "Ponctuel";
-      const email = String(data.manualClientEmail || "").trim();
-      const client = await tx.client.create({
-        data: {
-          firstName,
-          lastName,
-          email,
-          company: String(data.manualClientCompany || "").trim() || null,
-          clientType: String(data.manualClientCompany || "").trim() ? "company" : "individual"
-        }
-      });
-      clientId = client.id;
-    }
+    const clientId = data.clientId || null;
+    const customer = clientId ? {} : normalizeCustomerSnapshot(data);
 
     return tx.invoice.create({
       data: {
         number: buildInvoiceNumber(prefix, year, nextSequence),
+        ...(workspaceId ? { workspaceId } : {}),
         clientId,
+        ...customer,
         userId: data.userId || null,
         status: data.status || "draft",
         currency: data.currency || "EUR",
@@ -368,7 +376,7 @@ async function createInvoice(prisma, data) {
     });
   }, { maxWait: 10000, timeout: 15000 });
 
-  await syncOverdueInvoices(prisma);
+  await syncOverdueInvoices(prisma, workspaceId);
 
   const invoice = await prisma.invoice.findUnique({
     where: { id: created.id },
@@ -378,9 +386,9 @@ async function createInvoice(prisma, data) {
   return serializeInvoice(invoice);
 }
 
-async function updateInvoice(prisma, id, data) {
-  const existingInvoice = await prisma.invoice.findUnique({
-    where: { id },
+async function updateInvoice(prisma, id, data, workspaceId) {
+  const existingInvoice = await prisma.invoice.findFirst({
+    where: { id, ...(workspaceId ? { workspaceId } : {}) },
     include: hasPaymentModel(prisma) ? { lines: true, payments: true } : { lines: true }
   });
 
@@ -393,6 +401,10 @@ async function updateInvoice(prisma, id, data) {
     const error = new Error("Une facture déjà réglée ne peut pas être modifiée.");
     error.code = "INVOICE_SETTLED";
     throw error;
+  }
+  if (workspaceId && data.clientId) {
+    const client = await prisma.client.findFirst({ where: { id: data.clientId, workspaceId }, select: { id: true } });
+    if (!client) throw new Error("Le client sélectionné n’appartient pas à ce Bureau.");
   }
 
   const taxRate = data.taxRate !== undefined ? toNumber(data.taxRate, 20) : (existingInvoice ? Number(existingInvoice.taxRate) : 20);
@@ -408,6 +420,10 @@ async function updateInvoice(prisma, id, data) {
     ...(data.taxRate !== undefined ? { taxRate: new Prisma.Decimal(taxRate) } : {}),
     ...(data.notes !== undefined ? { notes: data.notes || null } : {})
   };
+
+  if (data.manualClientName !== undefined || data.customerName !== undefined) {
+    Object.assign(invoiceData, normalizeCustomerSnapshot(data), { clientId: null });
+  }
 
   const lines = Array.isArray(data.lines) ? data.lines.map(normalizeInvoiceLine) : null;
   if (lines || data.taxRate !== undefined) {
@@ -445,7 +461,7 @@ async function updateInvoice(prisma, id, data) {
     });
   });
 
-  await syncOverdueInvoices(prisma);
+  await syncOverdueInvoices(prisma, workspaceId);
 
   const refreshedInvoice = await prisma.invoice.findUnique({
     where: { id },
@@ -455,8 +471,8 @@ async function updateInvoice(prisma, id, data) {
   return serializeInvoice(refreshedInvoice || invoice);
 }
 
-async function deleteInvoice(prisma, id) {
-  const invoice = await prisma.invoice.findUnique({ where: { id }, include: hasPaymentModel(prisma) ? { payments: true } : undefined });
+async function deleteInvoice(prisma, id, workspaceId) {
+  const invoice = await prisma.invoice.findFirst({ where: { id, ...(workspaceId ? { workspaceId } : {}) }, include: hasPaymentModel(prisma) ? { payments: true } : undefined });
   const totalPaid = Array.isArray(invoice?.payments) ? invoice.payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0) : 0;
   if (invoice?.status === "paid" || (Number(invoice?.total || 0) > 0 && totalPaid >= Number(invoice.total))) {
     const error = new Error("Une facture payée ne peut pas être supprimée. Annulez-la pour conserver sa trace.");
@@ -466,8 +482,8 @@ async function deleteInvoice(prisma, id) {
   await prisma.invoice.delete({ where: { id } });
 }
 
-async function cancelInvoice(prisma, id) {
-  const invoice = await prisma.invoice.findUnique({ where: { id }, include: hasPaymentModel(prisma) ? { payments: true } : undefined });
+async function cancelInvoice(prisma, id, workspaceId) {
+  const invoice = await prisma.invoice.findFirst({ where: { id, ...(workspaceId ? { workspaceId } : {}) }, include: hasPaymentModel(prisma) ? { payments: true } : undefined });
   if (!invoice) {
     const error = new Error("Facture introuvable.");
     error.code = "P2025";
@@ -479,15 +495,15 @@ async function cancelInvoice(prisma, id) {
     error.code = "INVOICE_NOT_SETTLED";
     throw error;
   }
-  if (invoice.status === "cancelled") return getInvoice(prisma, id);
-  return getInvoice(prisma, (await prisma.invoice.update({ where: { id }, data: { status: "cancelled" } })).id);
+  if (invoice.status === "cancelled") return getInvoice(prisma, id, workspaceId);
+  return getInvoice(prisma, (await prisma.invoice.update({ where: { id }, data: { status: "cancelled" } })).id, workspaceId);
 }
 
-async function listInvoicePayments(prisma, invoiceId) {
+async function listInvoicePayments(prisma, invoiceId, workspaceId) {
   let invoice;
   try {
     invoice = await prisma.invoice.findUnique({
-      where: { id: invoiceId },
+      where: { id: invoiceId, ...(workspaceId ? { workspaceId } : {}) },
       include: {
         payments: {
           include: paymentInclude(),
@@ -511,9 +527,9 @@ async function listInvoicePayments(prisma, invoiceId) {
   return Array.isArray(invoice.payments) ? invoice.payments.map((payment) => serializePayment(payment)) : [];
 }
 
-async function createInvoicePayment(prisma, invoiceId, data = {}) {
-  const invoice = await prisma.invoice.findUnique({
-    where: { id: invoiceId },
+async function createInvoicePayment(prisma, invoiceId, data = {}, workspaceId) {
+  const invoice = await prisma.invoice.findFirst({
+    where: { id: invoiceId, ...(workspaceId ? { workspaceId } : {}) },
     select: { id: true, number: true, currency: true }
   });
 
@@ -525,11 +541,11 @@ async function createInvoicePayment(prisma, invoiceId, data = {}) {
     const method = normalizePaymentMethod(data.method);
     let cashSessionId = data.cashSessionId || null;
     if (method === "cash") {
-      const activeSession = await tx.cashRegisterSession.findFirst({ where: { status: "open" }, orderBy: { openedAt: "desc" } });
+      const activeSession = await tx.cashRegisterSession.findFirst({ where: { workspaceId, status: "open" }, orderBy: { openedAt: "desc" } });
       if (!activeSession) {
         const today = new Date();
         const businessDate = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
-        const closedToday = await tx.cashRegisterSession.findFirst({ where: { status: "closed", businessDate }, select: { id: true } });
+        const closedToday = await tx.cashRegisterSession.findFirst({ where: { workspaceId, status: "closed", businessDate }, select: { id: true } });
         const error = new Error(closedToday ? "La caisse du jour est déjà clôturée. Le paiement en espèces ne peut pas être enregistré." : "Ouvrez une session de caisse avant d'enregistrer un paiement en espèces.");
         error.code = closedToday ? "CASH_SESSION_CLOSED" : "CASH_SESSION_REQUIRED";
         throw error;
@@ -538,6 +554,7 @@ async function createInvoicePayment(prisma, invoiceId, data = {}) {
     }
     const created = await tx.payment.create({
       data: {
+        workspaceId,
         invoiceId,
         userId: data.userId || null,
         amount: normalizePaymentAmount(data.amount),
@@ -550,16 +567,16 @@ async function createInvoicePayment(prisma, invoiceId, data = {}) {
       include: paymentInclude()
     });
 
-    await syncInvoicePaymentStatus(tx, invoiceId);
-    const invoiceAfterPayment = await tx.invoice.findUnique({ where: { id: invoiceId }, select: { clientId: true, total: true, payments: { select: { amount: true } } } });
+    await syncInvoicePaymentStatus(tx, invoiceId, workspaceId);
+    const invoiceAfterPayment = await tx.invoice.findFirst({ where: { id: invoiceId, ...(workspaceId ? { workspaceId } : {}) }, select: { clientId: true, customerName: true, customerCompany: true, customerEmail: true, customerPhone: true, customerAddress: true, total: true, payments: { select: { amount: true } } } });
     const totalPaid = (invoiceAfterPayment?.payments || []).reduce((sum, item) => sum + Number(item.amount || 0), 0);
     const paidAt = data.paidAt ? new Date(data.paidAt) : new Date();
     const year = paidAt.getUTCFullYear();
-    const receiptCounter = await tx.receiptCounter.upsert({ where: { year }, update: { currentSequence: { increment: 1 } }, create: { year, currentSequence: 1 } });
-    await tx.receipt.create({ data: { number: `REC-${year}-${String(receiptCounter.currentSequence).padStart(4, "0")}`, paymentId: created.id, invoiceId, clientId: invoiceAfterPayment.clientId, amount: created.amount, method: created.method, receivedAt: created.paidAt, balanceDue: Math.max(0, Number(invoiceAfterPayment.total || 0) - totalPaid) } });
+    const receiptCounter = await tx.receiptCounter.upsert({ where: { workspaceId_year: { workspaceId, year } }, update: { currentSequence: { increment: 1 } }, create: { workspaceId, year, currentSequence: 1 } });
+    await tx.receipt.create({ data: { workspaceId, number: `REC-${year}-${String(receiptCounter.currentSequence).padStart(4, "0")}`, paymentId: created.id, invoiceId, clientId: invoiceAfterPayment.clientId, customerName: invoiceAfterPayment.customerName, customerCompany: invoiceAfterPayment.customerCompany, customerEmail: invoiceAfterPayment.customerEmail, customerPhone: invoiceAfterPayment.customerPhone, customerAddress: invoiceAfterPayment.customerAddress, amount: created.amount, method: created.method, receivedAt: created.paidAt, balanceDue: Math.max(0, Number(invoiceAfterPayment.total || 0) - totalPaid) } });
 
     if (cashSessionId) {
-      await tx.cashRegisterMovement.create({ data: { sessionId: cashSessionId, userId: data.userId, type: "in", amount: created.amount, currency: invoice.currency, invoiceId, paymentId: created.id, description: `Paiement ${created.method} · facture ${invoice.number}` } });
+      await tx.cashRegisterMovement.create({ data: { workspaceId, sessionId: cashSessionId, userId: data.userId, type: "in", amount: created.amount, currency: invoice.currency, invoiceId, paymentId: created.id, description: `Paiement ${created.method} · facture ${invoice.number}` } });
     }
 
     return tx.payment.findUnique({ where: { id: created.id }, include: paymentInclude() });
@@ -568,9 +585,9 @@ async function createInvoicePayment(prisma, invoiceId, data = {}) {
   return serializePayment(payment);
 }
 
-async function updateInvoicePayment(prisma, id, data = {}) {
-  const existing = await prisma.payment.findUnique({
-    where: { id },
+async function updateInvoicePayment(prisma, id, data = {}, workspaceId) {
+  const existing = await prisma.payment.findFirst({
+    where: { id, ...(workspaceId ? { workspaceId } : {}) },
     select: { invoiceId: true, amount: true, method: true, cashSessionId: true, userId: true, invoice: { select: { number: true, currency: true } } }
   });
 
@@ -583,11 +600,11 @@ async function updateInvoicePayment(prisma, id, data = {}) {
     const nextMethod = data.method !== undefined ? normalizePaymentMethod(data.method) : existing.method;
     if (nextMethod === "cash") {
       if (!cashSessionId) {
-        const activeSession = await tx.cashRegisterSession.findFirst({ where: { status: "open" }, orderBy: { openedAt: "desc" } });
+        const activeSession = await tx.cashRegisterSession.findFirst({ where: { workspaceId, status: "open" }, orderBy: { openedAt: "desc" } });
         if (!activeSession) {
           const today = new Date();
           const businessDate = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
-          const closedToday = await tx.cashRegisterSession.findFirst({ where: { status: "closed", businessDate }, select: { id: true } });
+          const closedToday = await tx.cashRegisterSession.findFirst({ where: { workspaceId, status: "closed", businessDate }, select: { id: true } });
           const error = new Error(closedToday ? "La caisse du jour est déjà clôturée. Le paiement ne peut pas être rattaché à cette session." : "Ouvrez une session de caisse avant de rattacher ce paiement.");
           error.code = closedToday ? "CASH_SESSION_CLOSED" : "CASH_SESSION_REQUIRED";
           throw error;
@@ -610,12 +627,12 @@ async function updateInvoicePayment(prisma, id, data = {}) {
       include: paymentInclude()
     });
 
-    await syncInvoicePaymentStatus(tx, existing.invoiceId);
+    await syncInvoicePaymentStatus(tx, existing.invoiceId, workspaceId);
     await tx.receipt.updateMany({ where: { paymentId: id }, data: { amount: updated.amount, method: updated.method, receivedAt: updated.paidAt } });
 
     const movement = await tx.cashRegisterMovement.findUnique({ where: { paymentId: id } });
     if (nextMethod === "cash") {
-      const movementData = { sessionId: cashSessionId, userId: data.userId || existing.userId, type: "in", amount: updated.amount, currency: existing.invoice.currency, invoiceId: existing.invoiceId, paymentId: id, description: `Paiement ${updated.method} · facture ${existing.invoice.number}` };
+      const movementData = { workspaceId, sessionId: cashSessionId, userId: data.userId || existing.userId, type: "in", amount: updated.amount, currency: existing.invoice.currency, invoiceId: existing.invoiceId, paymentId: id, description: `Paiement ${updated.method} · facture ${existing.invoice.number}` };
       if (movement) await tx.cashRegisterMovement.update({ where: { paymentId: id }, data: movementData });
       else await tx.cashRegisterMovement.create({ data: movementData });
     } else if (movement) {
@@ -628,9 +645,9 @@ async function updateInvoicePayment(prisma, id, data = {}) {
   return serializePayment(payment);
 }
 
-async function deleteInvoicePayment(prisma, id) {
-  const existing = await prisma.payment.findUnique({
-    where: { id },
+async function deleteInvoicePayment(prisma, id, workspaceId) {
+  const existing = await prisma.payment.findFirst({
+    where: { id, ...(workspaceId ? { workspaceId } : {}) },
     select: { invoiceId: true }
   });
 
@@ -641,14 +658,14 @@ async function deleteInvoicePayment(prisma, id) {
   await prisma.$transaction(async (tx) => {
     await tx.cashRegisterMovement.deleteMany({ where: { paymentId: id } });
     await tx.payment.delete({ where: { id } });
-    await syncInvoicePaymentStatus(tx, existing.invoiceId);
+    await syncInvoicePaymentStatus(tx, existing.invoiceId, workspaceId);
   });
 
   return true;
 }
 
-async function getPaymentReceipt(prisma, paymentId) {
-  const receipt = await prisma.receipt.findUnique({ where: { paymentId } });
+async function getPaymentReceipt(prisma, paymentId, workspaceId) {
+  const receipt = await prisma.receipt.findFirst({ where: { paymentId, ...(workspaceId ? { workspaceId } : {}) } });
   return receipt ? serializeReceipt(receipt) : null;
 }
 

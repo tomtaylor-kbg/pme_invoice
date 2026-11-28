@@ -14,17 +14,17 @@ function validate(body = {}) {
   return null;
 }
 
-function createProformasRouter({ prisma, requireAuth }) {
+function createProformasRouter({ prisma, requireAuth, requireWorkspace }) {
   const router = express.Router();
-  router.use(requireAuth);
+  router.use(requireAuth, requireWorkspace);
 
   router.get("/", requireRole("admin", "director"), async (req, res, next) => {
-    try { res.json(await listProformas(prisma, parsePagination(req.query))); } catch (error) { next(error); }
+    try { res.json(await listProformas(prisma, req.workspace.id, parsePagination(req.query))); } catch (error) { next(error); }
   });
 
   router.get("/:id", requireRole("admin", "director"), async (req, res, next) => {
     try {
-      const record = await getProforma(prisma, req.params.id);
+      const record = await getProforma(prisma, req.params.id, req.workspace.id);
       if (!record) return res.status(404).json({ message: "Pro forma introuvable." });
       res.json(record);
     } catch (error) { next(error); }
@@ -34,14 +34,14 @@ function createProformasRouter({ prisma, requireAuth }) {
     try {
       const validationError = validate(req.body);
       if (validationError) return res.status(400).json({ message: validationError });
-      res.status(201).json(await createProforma(prisma, req.body, req.user?.id));
+      res.status(201).json(await createProforma(prisma, req.body, req.user?.id, req.workspace.id));
     } catch (error) { next(error); }
   });
 
   router.patch("/:id", requireRole("admin", "director"), async (req, res, next) => {
     try {
       if (req.body?.clientId || req.body?.clientMode === "manual" || req.body?.lines) {
-        const current = await prisma.proforma.findUnique({ where: { id: req.params.id }, include: { lines: true } });
+        const current = await prisma.proforma.findFirst({ where: { id: req.params.id, workspaceId: req.workspace.id }, include: { lines: true } });
         if (!current) return res.status(404).json({ message: "Pro forma introuvable." });
         const validationError = validate({
           clientId: req.body.clientId || (req.body.clientMode === "manual" ? undefined : current.clientId),
@@ -53,7 +53,7 @@ function createProformasRouter({ prisma, requireAuth }) {
         });
         if (validationError) return res.status(400).json({ message: validationError });
       }
-      const result = await updateProforma(prisma, req.params.id, req.body || {});
+      const result = await updateProforma(prisma, req.params.id, req.body || {}, req.workspace.id);
       if (!result) return res.status(404).json({ message: "Pro forma introuvable." });
       res.json(result);
     } catch (error) { next(error); }
@@ -61,15 +61,15 @@ function createProformasRouter({ prisma, requireAuth }) {
 
   router.delete("/:id", requireRole("admin", "director"), async (req, res, next) => {
     try {
-      res.locals.auditSource = await prisma.proforma.findUnique({ where: { id: req.params.id }, include: { lines: true, client: true } });
-      await deleteProforma(prisma, req.params.id);
+      res.locals.auditSource = await prisma.proforma.findFirst({ where: { id: req.params.id, workspaceId: req.workspace.id }, include: { lines: true, client: true } });
+      await deleteProforma(prisma, req.params.id, req.workspace.id);
       res.status(204).send();
     } catch (error) { next(error); }
   });
 
   router.post("/:id/convert", requireRole("admin", "director"), async (req, res, next) => {
     try {
-      const invoice = await convertProforma(prisma, req.params.id, req.user?.id);
+      const invoice = await convertProforma(prisma, req.params.id, req.user?.id, req.workspace.id);
       if (!invoice) return res.status(404).json({ message: "Pro forma introuvable." });
       res.json(invoice);
     } catch (error) {

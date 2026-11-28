@@ -5,6 +5,7 @@ import {
   cancelInvoice,
   createInvoicePayment,
   createUser,
+  createWorkspace,
   deleteClient,
   deleteInvoice,
   deleteInvoicePayment,
@@ -44,6 +45,7 @@ import {
 
 const SETTINGS_STORAGE_KEY = "facturation_workspace_settings";
 const THEME_STORAGE_KEY = "facturation_theme";
+const CURRENT_WORKSPACE_STORAGE_KEY = "facturation_current_workspace";
 
 const WorkspaceContext = createContext(null);
 
@@ -141,7 +143,7 @@ function readTheme() {
 function emptyForms() {
   return {
     client: { firstName: "", lastName: "", company: "", email: "", phone: "", city: "", status: "active", clientType: "individual" },
-    user: { username: "", name: "", email: "", role: "order_operator", status: "active", passwordHash: "" },
+    user: { username: "", name: "", email: "", role: "order_operator", status: "active", passwordHash: "", workspaceIds: [] },
     invoice: {
       number: "",
       clientId: "",
@@ -228,6 +230,8 @@ function createToastId() {
 export function WorkspaceProvider({ children }) {
   const [token, setToken] = useState(() => "cookie-session");
   const [user, setUser] = useState(null);
+  const [workspaces, setWorkspaces] = useState([]);
+  const [currentWorkspace, setCurrentWorkspace] = useState(null);
   const [loading, setLoading] = useState(false);
   const [isHydrating, setIsHydrating] = useState(false);
   const [error, setError] = useState("");
@@ -442,8 +446,19 @@ export function WorkspaceProvider({ children }) {
     setLoading(true);
     setError("");
     try {
-      const [me, dashboard, clients, workspaceSettingsPayload] = await Promise.all([
-        getMe(currentToken),
+      const me = await getMe(currentToken);
+      const availableWorkspaces = Array.isArray(me?.workspaces) ? me.workspaces : [];
+      const storedWorkspaceId = typeof window !== "undefined" ? window.localStorage.getItem(CURRENT_WORKSPACE_STORAGE_KEY) : "";
+      const selectedWorkspace = availableWorkspaces.find((workspace) => workspace.id === storedWorkspaceId)
+        || availableWorkspaces.find((workspace) => workspace.isDefault)
+        || availableWorkspaces[0]
+        || null;
+      if (selectedWorkspace) {
+        setWorkspaces(availableWorkspaces);
+        setCurrentWorkspace(selectedWorkspace);
+        window.localStorage.setItem(CURRENT_WORKSPACE_STORAGE_KEY, selectedWorkspace.id);
+      }
+      const [dashboard, clients, workspaceSettingsPayload] = await Promise.all([
         getDashboard(currentToken),
         getClients(currentToken),
         getWorkspaceSettings(currentToken).catch(() => null)
@@ -511,6 +526,9 @@ export function WorkspaceProvider({ children }) {
       workspaceSettingsRollbackRef.current = null;
       setToken("");
       setUser(null);
+      setWorkspaces([]);
+      setCurrentWorkspace(null);
+      try { window.localStorage.removeItem(CURRENT_WORKSPACE_STORAGE_KEY); } catch { /* Ignore persistence errors. */ }
       setData({ metrics: null, recentInvoices: [], cashDisbursements: [], invoices: [], clients: [], users: [], deliveryNotes: [] });
       setForms(emptyForms());
       setEditor({ kind: null, id: null });
@@ -530,6 +548,35 @@ export function WorkspaceProvider({ children }) {
       } catch (err) {
         setError(normalizeError(err));
         return false;
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    async function switchWorkspace(workspaceId) {
+      const nextWorkspace = workspaces.find((workspace) => workspace.id === workspaceId);
+      if (!nextWorkspace || nextWorkspace.id === currentWorkspace?.id) return;
+      setCurrentWorkspace(nextWorkspace);
+      window.localStorage.setItem(CURRENT_WORKSPACE_STORAGE_KEY, nextWorkspace.id);
+      setData({ metrics: null, recentInvoices: [], cashDisbursements: [], invoices: [], clients: [], users: [], deliveryNotes: [] });
+      await hydrate(token);
+    }
+
+    async function createWorkspaceNow(payload) {
+      setLoading(true);
+      try {
+        const created = await createWorkspace(token, payload);
+        const nextWorkspace = { ...created, role: created.role || user?.role || "admin" };
+        setWorkspaces((current) => [...current.filter((workspace) => workspace.id !== nextWorkspace.id), nextWorkspace]);
+        setCurrentWorkspace(nextWorkspace);
+        window.localStorage.setItem(CURRENT_WORKSPACE_STORAGE_KEY, nextWorkspace.id);
+        setData({ metrics: null, recentInvoices: [], cashDisbursements: [], invoices: [], clients: [], users: [], deliveryNotes: [] });
+        await hydrate(token);
+        notifySuccess("Bureau créé", `${created.name} est prêt à être configuré.`);
+        return created;
+      } catch (err) {
+        notifyError("Bureau non créé", normalizeError(err));
+        throw err;
       } finally {
         setLoading(false);
       }
@@ -559,7 +606,7 @@ export function WorkspaceProvider({ children }) {
 
     function beginCreateUser() {
       setEditor({ kind: "user", id: null });
-      setForms((current) => ({ ...current, user: emptyForms().user }));
+      setForms((current) => ({ ...current, user: { ...emptyForms().user, workspaceIds: currentWorkspace?.id ? [currentWorkspace.id] : [] } }));
     }
 
     function beginEditUser(item) {
@@ -572,7 +619,8 @@ export function WorkspaceProvider({ children }) {
           email: item.email || "",
           role: item.role || "order_operator",
           status: item.status || "active",
-          passwordHash: ""
+          passwordHash: "",
+          workspaceIds: (item.workspaces || []).map((workspace) => workspace.id)
         }
       }));
     }
@@ -713,7 +761,8 @@ export function WorkspaceProvider({ children }) {
           name: forms.user.name,
           email: forms.user.email,
           role: forms.user.role,
-          status: forms.user.status
+          status: forms.user.status,
+          workspaceIds: forms.user.workspaceIds
         };
         let savedUser;
         if (editor.kind === "user" && editor.id) {
@@ -945,6 +994,8 @@ export function WorkspaceProvider({ children }) {
     return {
       token,
       user,
+      workspaces,
+      currentWorkspace,
       loading,
       isHydrating,
       error,
@@ -989,9 +1040,11 @@ export function WorkspaceProvider({ children }) {
       setWorkspaceSettings,
       theme,
       setTheme,
-      toggleTheme
+      toggleTheme,
+      switchWorkspace,
+      createWorkspace: createWorkspaceNow
     };
-  }, [data.clients, data.invoices, data.users, data.deliveryNotes, editor, forms, loading, isHydrating, token, user, error, workspaceSettings, theme, toasts, dismissToast, resetWorkspaceSettings]);
+  }, [data.clients, data.invoices, data.users, data.deliveryNotes, editor, forms, loading, isHydrating, token, user, error, workspaceSettings, theme, toasts, dismissToast, resetWorkspaceSettings, workspaces, currentWorkspace]);
 
   return <WorkspaceContext.Provider value={actions}>{children}</WorkspaceContext.Provider>;
 }

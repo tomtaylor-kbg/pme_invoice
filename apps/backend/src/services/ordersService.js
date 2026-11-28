@@ -33,7 +33,31 @@ function totalOf(lines) {
   return lines.reduce((total, line) => total + Number(line.unitPrice) * line.quantity, 0);
 }
 
+function normalizeCustomerSnapshot(data = {}) {
+  return {
+    customerName: String(data.manualClientName || data.customerName || "").trim() || null,
+    customerCompany: String(data.manualClientCompany || data.customerCompany || "").trim() || null,
+    customerEmail: String(data.manualClientEmail || data.customerEmail || "").trim() || null,
+    customerPhone: String(data.manualClientPhone || data.customerPhone || "").trim() || null,
+    customerAddress: String(data.manualClientAddress || data.customerAddress || "").trim() || null
+  };
+}
+
 function serializeOrder(order, { hideAmount = false } = {}) {
+  const customer = order.client || (order.customerName || order.customerCompany || order.customerEmail || order.customerPhone || order.customerAddress
+    ? {
+        id: null,
+        firstName: order.customerName || "",
+        lastName: null,
+        displayName: order.customerName || order.customerCompany || "",
+        company: order.customerCompany || null,
+        email: order.customerEmail || "",
+        phone: order.customerPhone || null,
+        address: order.customerAddress || null,
+        clientType: order.customerCompany ? "company" : "individual",
+        isPunctual: true
+      }
+    : null);
   return {
     ...order,
     ...(hideAmount ? { total: undefined, currency: undefined } : { total: Number(order.total) }),
@@ -49,22 +73,25 @@ function serializeOrder(order, { hideAmount = false } = {}) {
     lines: (order.lines || []).map((line) => ({ ...line, ...(hideAmount ? { unitPrice: undefined } : { unitPrice: Number(line.unitPrice) }) })),
     operator: order.operator ? { id: order.operator.id, name: order.operator.name, email: order.operator.email } : null,
     manager: order.manager ? { id: order.manager.id, name: order.manager.name, email: order.manager.email } : null,
-    client: order.client ? { ...order.client, displayName: [order.client.firstName, order.client.lastName].filter(Boolean).join(" ").trim() } : null,
+    client: customer,
+    customer,
     proforma: order.proforma ? { id: order.proforma.id, number: order.proforma.number, status: order.proforma.status } : null,
     convertedInvoice: order.convertedInvoice ? { id: order.convertedInvoice.id, number: order.convertedInvoice.number } : null
   };
 }
 
 function serializeOrderList(order, { hideAmount = false } = {}) {
+  const customer = order.client ? { id: order.client.id, firstName: order.client.firstName, lastName: order.client.lastName, company: order.client.company, displayName: [order.client.firstName, order.client.lastName].filter(Boolean).join(" ").trim() } : (order.customerName || order.customerCompany ? { id: null, firstName: order.customerName || "", lastName: null, company: order.customerCompany || null, displayName: order.customerName || order.customerCompany || "", isPunctual: true } : null);
   return {
-    id: order.id, number: order.number, clientId: order.clientId, status: order.status, priority: order.priority,
+    id: order.id, number: order.number, clientId: order.clientId, customerName: order.customerName, customerCompany: order.customerCompany, customerEmail: order.customerEmail, customerPhone: order.customerPhone, customerAddress: order.customerAddress, status: order.status, priority: order.priority,
     issueDate: order.issueDate.toISOString(), dueDate: order.dueDate?.toISOString() || null,
     ...(hideAmount ? {} : { total: Number(order.total), currency: order.currency }), notes: order.notes,
     blockedReason: order.blockedReason, createdAt: order.createdAt.toISOString(), updatedAt: order.updatedAt.toISOString(),
     lines: (order.lines || []).map((line) => ({ id: line.id, description: line.description, quantity: line.quantity, unit: line.unit, ...(hideAmount ? {} : { unitPrice: Number(line.unitPrice) }) })),
     operator: order.operator ? { id: order.operator.id, name: order.operator.name, email: order.operator.email } : null,
     manager: order.manager ? { id: order.manager.id, name: order.manager.name, email: order.manager.email } : null,
-    client: order.client ? { id: order.client.id, firstName: order.client.firstName, lastName: order.client.lastName, company: order.client.company, displayName: [order.client.firstName, order.client.lastName].filter(Boolean).join(" ").trim() } : null,
+    client: customer,
+    customer,
     proforma: order.proforma ? { id: order.proforma.id, number: order.proforma.number, status: order.proforma.status } : null,
     convertedInvoice: order.convertedInvoice ? { id: order.convertedInvoice.id, number: order.convertedInvoice.number } : null
   };
@@ -76,7 +103,7 @@ function orderInclude() {
 
 function orderListSelect() {
   return {
-    id: true, number: true, clientId: true, status: true, priority: true, issueDate: true, dueDate: true,
+    id: true, number: true, clientId: true, customerName: true, customerCompany: true, customerEmail: true, customerPhone: true, customerAddress: true, status: true, priority: true, issueDate: true, dueDate: true,
     total: true, currency: true, notes: true, blockedReason: true, createdAt: true, updatedAt: true,
     client: { select: { id: true, firstName: true, lastName: true, company: true } },
     operator: { select: { id: true, name: true, email: true } }, manager: { select: { id: true, name: true, email: true } },
@@ -86,48 +113,49 @@ function orderListSelect() {
 }
 
 async function listOrders(prisma, user, pagination = null) {
-  const where = user?.role === "order_operator" ? { operatorId: user.id } : {};
+  const where = {
+    ...(user?.workspaceId ? { workspaceId: user.workspaceId } : {}),
+    ...(user?.role === "order_operator" ? { operatorId: user.id } : {})
+  };
   const orders = await prisma.order.findMany({ where, orderBy: [{ status: "asc" }, { createdAt: "desc" }], ...(pagination ? { skip: pagination.skip, take: pagination.take } : {}), select: orderListSelect() });
   const items = orders.map((order) => serializeOrderList(order, { hideAmount: ["order_operator", "order_manager"].includes(user?.role) }));
   return pagination ? paginateResult(items, await prisma.order.count({ where }), pagination) : items;
 }
 
 async function getOrder(prisma, id, user) {
-  const order = await prisma.order.findUnique({ where: { id }, include: orderInclude() });
+  const order = user?.workspaceId
+    ? await prisma.order.findFirst({ where: { id, workspaceId: user.workspaceId }, include: orderInclude() })
+    : await prisma.order.findUnique({ where: { id }, include: orderInclude() });
   return order ? serializeOrder(order, { hideAmount: ["order_operator", "order_manager"].includes(user?.role) }) : null;
 }
 
 async function createOrder(prisma, data, userOrId) {
   const userId = typeof userOrId === "string" ? userOrId : userOrId?.id;
+  const workspaceId = typeof userOrId === "string" ? data.workspaceId : userOrId?.workspaceId;
   const hideAmount = ["order_operator", "order_manager"].includes(userOrId?.role);
   const lines = normalizeLines(data.lines);
   if (!data.clientId && !String(data.manualClientName || "").trim()) throw new Error("Un client ou un nom de client ponctuel est obligatoire.");
   if (!lines.length) throw new Error("La commande doit contenir au moins une ligne.");
+  if (workspaceId && data.clientId) {
+    const client = await prisma.client.findFirst({ where: { id: data.clientId, workspaceId }, select: { id: true } });
+    if (!client) throw new Error("Le client sélectionné n’appartient pas à ce Bureau.");
+  }
+  if (workspaceId && data.proformaId) {
+    const proforma = await prisma.proforma.findFirst({ where: { id: data.proformaId, workspaceId }, select: { id: true } });
+    if (!proforma) throw new Error("La pro forma sélectionnée n’appartient pas à ce Bureau.");
+  }
   const issueDate = data.issueDate ? new Date(data.issueDate) : new Date();
   const year = issueDate.getUTCFullYear();
   const created = await prisma.$transaction(async (tx) => {
-    let clientId = data.clientId || null;
-    if (!clientId && String(data.manualClientName || "").trim()) {
-      const nameParts = String(data.manualClientName).trim().replace(/\s+/g, " ").split(" ");
-      const firstName = nameParts.shift() || "Client";
-      const lastName = nameParts.join(" ") || null;
-      const company = String(data.manualClientCompany || "").trim();
-      const client = await tx.client.create({
-        data: {
-          firstName,
-          lastName,
-          email: String(data.manualClientEmail || "").trim(),
-          company: company || null,
-          clientType: company ? "company" : "individual"
-        }
-      });
-      clientId = client.id;
-    }
-    const counter = await tx.orderCounter.upsert({ where: { year }, update: { currentSequence: { increment: 1 } }, create: { year, currentSequence: 1 } });
+    const clientId = data.clientId || null;
+    const customer = clientId ? {} : normalizeCustomerSnapshot(data);
+    const counter = await tx.orderCounter.upsert({ where: workspaceId ? { workspaceId_year: { workspaceId, year } } : { year }, update: { currentSequence: { increment: 1 } }, create: { ...(workspaceId ? { workspaceId } : {}), year, currentSequence: 1 } });
     const created = await tx.order.create({
       data: {
         number: `CMD-${year}-${String(counter.currentSequence).padStart(4, "0")}`,
+        ...(workspaceId ? { workspaceId } : {}),
         clientId,
+        ...customer,
         userId: userId || null,
         proformaId: data.proformaId || null,
         managerId: data.managerId || userId || null,
@@ -154,8 +182,18 @@ async function createOrder(prisma, data, userOrId) {
 }
 
 async function updateOrder(prisma, id, data, user) {
-  const existing = await prisma.order.findUnique({ where: { id }, include: { lines: true } });
+  const existing = user?.workspaceId
+    ? await prisma.order.findFirst({ where: { id, workspaceId: user.workspaceId }, include: { lines: true } })
+    : await prisma.order.findUnique({ where: { id }, include: { lines: true } });
   if (!existing) return null;
+  if (user?.workspaceId && data.clientId) {
+    const client = await prisma.client.findFirst({ where: { id: data.clientId, workspaceId: user.workspaceId }, select: { id: true } });
+    if (!client) throw new Error("Le client sélectionné n’appartient pas à ce Bureau.");
+  }
+  if (user?.workspaceId && data.proformaId) {
+    const proforma = await prisma.proforma.findFirst({ where: { id: data.proformaId, workspaceId: user.workspaceId }, select: { id: true } });
+    if (!proforma) throw new Error("La pro forma sélectionnée n’appartient pas à ce Bureau.");
+  }
   const requestedStatus = data.status;
   const isOperator = user?.role === "order_operator";
   if (isOperator && existing.operatorId !== user.id) {
@@ -198,20 +236,26 @@ async function updateOrder(prisma, id, data, user) {
   return serializeOrder(updated, { hideAmount: ["order_operator", "order_manager"].includes(user?.role) });
 }
 
-async function convertOrderToInvoice(prisma, id, userId) {
-  const order = await prisma.order.findUnique({ where: { id }, include: { lines: true, convertedInvoice: true, client: true } });
+async function convertOrderToInvoice(prisma, id, userId, workspaceId) {
+  const order = await prisma.order.findFirst({ where: { id, ...(workspaceId ? { workspaceId } : {}) }, include: { lines: true, convertedInvoice: true, client: true } });
   if (!order) return null;
   if (order.convertedInvoice) return order.convertedInvoice;
   if (!["validated", "delivered"].includes(order.status)) throw new Error("Seules les commandes validées peuvent être facturées.");
 
-  const settings = await prisma.workspaceSetting.findUnique({ where: { id: "singleton" } });
+  const settings = await prisma.workspaceSetting.findFirst({ where: { workspaceId: workspaceId || order.workspaceId } });
   const prefix = String(settings?.invoicePrefix || "FAC").replace(/[^A-Z0-9]/gi, "").toUpperCase() || "FAC";
   const year = order.issueDate.getUTCFullYear();
   const invoice = await prisma.$transaction(async (tx) => {
-    const counter = await tx.invoiceCounter.upsert({ where: { prefix_year: { prefix, year } }, update: { currentSequence: { increment: 1 } }, create: { prefix, year, currentSequence: 1 } });
+    const counter = await tx.invoiceCounter.upsert({ where: workspaceId || order.workspaceId ? { workspaceId_prefix_year: { workspaceId: workspaceId || order.workspaceId, prefix, year } } : { prefix_year: { prefix, year } }, update: { currentSequence: { increment: 1 } }, create: { ...(workspaceId || order.workspaceId ? { workspaceId: workspaceId || order.workspaceId } : {}), prefix, year, currentSequence: 1 } });
     const created = await tx.invoice.create({ data: {
       number: `${prefix}-${year}-${String(counter.currentSequence).padStart(4, "0")}`,
       clientId: order.clientId,
+      ...(workspaceId || order.workspaceId ? { workspaceId: workspaceId || order.workspaceId } : {}),
+      customerName: order.customerName,
+      customerCompany: order.customerCompany,
+      customerEmail: order.customerEmail,
+      customerPhone: order.customerPhone,
+      customerAddress: order.customerAddress,
       userId: userId || order.userId,
       orderId: order.id,
       status: "sent",

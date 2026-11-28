@@ -13,9 +13,11 @@ const { createOrdersRouter } = require("./orders");
 const { createCashRegisterRouter } = require("./cashRegister");
 const { createNeedRequestsRouter } = require("./needRequests");
 const { createCashDepositsRouter } = require("./cashDeposits");
+const { createWorkspacesRouter } = require("./workspaces");
 
 function registerRoutes(app, deps) {
   app.use("/api/auth", createAuthRouter(deps));
+  app.use("/api/workspaces", createWorkspacesRouter(deps));
   app.use("/api/dashboard", createDashboardRouter(deps));
   app.use("/api/audit-logs", createAuditLogsRouter(deps));
   app.use("/api/proformas", createProformasRouter(deps));
@@ -27,7 +29,7 @@ function registerRoutes(app, deps) {
   app.use("/api/clients", createClientsRouter(deps));
   app.use("/api/workspace-settings", createWorkspaceSettingsRouter(deps));
   app.use("/api/cash-disbursements", createCashDisbursementsRouter(deps));
-  app.use("/api/users", deps.requireAuth, deps.requireAdmin, createUsersRouter(deps));
+  app.use("/api/users", deps.requireAuth, deps.requireWorkspace, deps.requireAdmin, createUsersRouter(deps));
   app.use("/api/invoices", createInvoicesRouter(deps));
   app.use("/api", createPaymentsRouter(deps));
 }

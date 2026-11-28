@@ -2,12 +2,12 @@ const express = require("express");
 const { getDashboardData } = require("../services/dashboardService");
 const { serializeInvoice } = require("../utils/serializers");
 
-function createDashboardRouter({ prisma, requireAuth }) {
+function createDashboardRouter({ prisma, requireAuth, requireWorkspace }) {
   const router = express.Router();
 
-  router.get("/", requireAuth, async (_req, res, next) => {
+  router.get("/", requireAuth, requireWorkspace, async (_req, res, next) => {
     try {
-      const { metrics, recentInvoices, outstandingInvoices, cashDisbursements, operations } = await getDashboardData(prisma, _req.user);
+      const { metrics, recentInvoices, outstandingInvoices, cashDisbursements, operations } = await getDashboardData(prisma, _req.user, _req.workspace.id);
 
       res.json({
         metrics,

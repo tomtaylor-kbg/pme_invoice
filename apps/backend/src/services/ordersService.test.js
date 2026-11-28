@@ -108,17 +108,10 @@ test("createOrder crée une commande en attente sans opérateur", async () => {
   assert.equal(result.number, "CMD-2026-0001");
 });
 
-test("createOrder crée automatiquement un client ponctuel sans email", async () => {
+test("createOrder conserve le client ponctuel sans créer de fiche CRM", async () => {
   const created = orderFixture({ status: "pending", operator: null });
-  let createdClientData;
   let createdOrderData;
   const tx = {
-    client: {
-      create: async ({ data }) => {
-        createdClientData = data;
-        return { id: "client-ponctuel" };
-      }
-    },
     orderCounter: { upsert: async () => ({ currentSequence: 9 }) },
     order: {
       create: async ({ data }) => { createdOrderData = data; return created; },
@@ -130,10 +123,9 @@ test("createOrder crée automatiquement un client ponctuel sans email", async ()
 
   await createOrder(prisma, { manualClientName: "Client comptoir", lines: [{ description: "Affiche", quantity: 1, unitPrice: 100 }] }, "reception-1");
 
-  assert.equal(createdClientData.firstName, "Client");
-  assert.equal(createdClientData.lastName, "comptoir");
-  assert.equal(createdClientData.email, "");
-  assert.equal(createdOrderData.clientId, "client-ponctuel");
+  assert.equal(createdOrderData.clientId, null);
+  assert.equal(createdOrderData.customerName, "Client comptoir");
+  assert.equal(createdOrderData.customerEmail, null);
 });
 
 test("le gestionnaire ne reçoit pas les montants à la création", async () => {

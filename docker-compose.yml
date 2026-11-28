@@ -23,6 +23,7 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: "postgresql://facturation:${POSTGRES_PASSWORD:-facturation_dev}@db:5432/facturation?schema=public"
+      DIRECT_URL: "postgresql://facturation:${POSTGRES_PASSWORD:-facturation_dev}@db:5432/facturation?schema=public"
       PORT: "4000"
       NODE_ENV: ${NODE_ENV:-development}
       USERNAME: ${APP_USERNAME:-admin}

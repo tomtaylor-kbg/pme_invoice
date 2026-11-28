@@ -70,6 +70,7 @@ function createAuthRouter({ prisma, loginWithCredentials, requireAuth, revokeSes
       prisma.auditLog.create({
         data: {
           userId: result.user.id,
+          workspaceId: result.user.workspaces?.[0]?.id || "bureau_main",
           actorName: result.user.name || result.user.email || "Utilisateur",
           actorEmail: result.user.email || "",
           action: "Connexion",

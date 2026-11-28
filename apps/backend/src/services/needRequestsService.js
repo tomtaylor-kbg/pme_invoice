@@ -35,21 +35,22 @@ function serialize(record) {
 
 const include = { lines: true, creator: true, cashDisbursement: true };
 
-async function listNeedRequests(prisma, pagination = null) {
-  const records = await prisma.needRequest.findMany({ include, orderBy: [{ issueDate: "desc" }, { createdAt: "desc" }], ...(pagination ? { skip: pagination.skip, take: pagination.take } : {}) });
+async function listNeedRequests(prisma, workspaceId, pagination = null) {
+  const records = await prisma.needRequest.findMany({ where: { workspaceId }, include, orderBy: [{ issueDate: "desc" }, { createdAt: "desc" }], ...(pagination ? { skip: pagination.skip, take: pagination.take } : {}) });
   const items = records.map(serialize);
-  return pagination ? paginateResult(items, await prisma.needRequest.count(), pagination) : items;
+  return pagination ? paginateResult(items, await prisma.needRequest.count({ where: { workspaceId } }), pagination) : items;
 }
 
-async function createNeedRequest(prisma, data, userId) {
+async function createNeedRequest(prisma, data, userId, workspaceId) {
   const lines = normalizeLines(data.lines);
   const issueDate = new Date(data.issueDate);
   const year = issueDate.getUTCFullYear();
   const created = await prisma.$transaction(async (tx) => {
-    const counter = await tx.needRequestCounter.upsert({ where: { year }, create: { year, currentSequence: 1 }, update: { currentSequence: { increment: 1 } } });
+    const counter = await tx.needRequestCounter.upsert({ where: { workspaceId_year: { workspaceId, year } }, create: { workspaceId, year, currentSequence: 1 }, update: { currentSequence: { increment: 1 } } });
     return tx.needRequest.create({
       data: {
         number: needRequestNumber(year, counter.currentSequence),
+        workspaceId,
         userId: userId || null,
         department: String(data.department).trim(),
         purpose: String(data.purpose).trim(),
@@ -66,8 +67,8 @@ async function createNeedRequest(prisma, data, userId) {
   return serialize(created);
 }
 
-async function updateNeedRequest(prisma, id, data) {
-  const current = await prisma.needRequest.findUnique({ where: { id } });
+async function updateNeedRequest(prisma, id, data, workspaceId) {
+  const current = await prisma.needRequest.findFirst({ where: { id, workspaceId } });
   if (!current) return null;
   if (current.status !== "draft") throw new Error("Seul un état de besoins en brouillon peut être modifié.");
   const lines = normalizeLines(data.lines);
@@ -78,38 +79,39 @@ async function updateNeedRequest(prisma, id, data) {
   return serialize(updated);
 }
 
-async function deleteNeedRequest(prisma, id) {
-  const current = await prisma.needRequest.findUnique({ where: { id } });
+async function deleteNeedRequest(prisma, id, workspaceId) {
+  const current = await prisma.needRequest.findFirst({ where: { id, workspaceId } });
   if (!current) return null;
   if (current.status !== "draft") throw new Error("Seul un état de besoins en brouillon peut être supprimé.");
   await prisma.needRequest.delete({ where: { id } });
   return current;
 }
 
-async function submitNeedRequest(prisma, id) {
-  const current = await prisma.needRequest.findUnique({ where: { id } });
+async function submitNeedRequest(prisma, id, workspaceId) {
+  const current = await prisma.needRequest.findFirst({ where: { id, workspaceId } });
   if (!current) return null;
   if (current.status !== "draft") throw new Error("Seul un état de besoins en brouillon peut être soumis.");
   const updated = await prisma.needRequest.update({ where: { id }, data: { status: "submitted", submittedAt: new Date() }, include });
   return serialize(updated);
 }
 
-async function validateNeedRequestAndDisburse(prisma, id, userId) {
+async function validateNeedRequestAndDisburse(prisma, id, userId, workspaceId) {
   const result = await prisma.$transaction(async (tx) => {
-    const current = await tx.needRequest.findUnique({ where: { id }, include: { lines: true } });
+    const current = await tx.needRequest.findFirst({ where: { id, workspaceId }, include: { lines: true } });
     if (!current) return null;
     if (!["submitted", "draft"].includes(current.status)) throw new Error("Cet état de besoins a déjà été validé ou ne peut plus être traité.");
-    const session = await tx.cashRegisterSession.findFirst({ where: { status: "open" }, orderBy: { openedAt: "desc" } });
+    const session = await tx.cashRegisterSession.findFirst({ where: { workspaceId, status: "open" }, orderBy: { openedAt: "desc" } });
     if (!session) {
       const error = new Error("Ouvrez une session de caisse avant de valider cet état de besoins.");
       error.code = "CASH_SESSION_REQUIRED";
       throw error;
     }
     const year = current.issueDate.getUTCFullYear();
-    const counter = await tx.cashDisbursementCounter.upsert({ where: { year }, create: { year, currentSequence: 1 }, update: { currentSequence: { increment: 1 } } });
+    const counter = await tx.cashDisbursementCounter.upsert({ where: { workspaceId_year: { workspaceId, year } }, create: { workspaceId, year, currentSequence: 1 }, update: { currentSequence: { increment: 1 } } });
     const disbursement = await tx.cashDisbursement.create({
       data: {
         number: `BS-${year}-${String(counter.currentSequence).padStart(5, "0")}`,
+        workspaceId,
         userId: userId || null,
         amount: current.total,
         currency: current.currency,
@@ -122,14 +124,14 @@ async function validateNeedRequestAndDisburse(prisma, id, userId) {
         needRequestId: current.id
       }
     });
-    await tx.cashRegisterMovement.create({ data: { sessionId: session.id, userId, type: "out", amount: current.total, currency: current.currency, cashDisbursementId: disbursement.id, description: `État de besoins ${current.number} · ${current.purpose}` } });
+    await tx.cashRegisterMovement.create({ data: { workspaceId, sessionId: session.id, userId, type: "out", amount: current.total, currency: current.currency, cashDisbursementId: disbursement.id, description: `État de besoins ${current.number} · ${current.purpose}` } });
     return tx.needRequest.update({ where: { id }, data: { status: "disbursed", validatedAt: new Date() }, include: { ...include, cashDisbursement: true } });
   });
   return result ? serialize(result) : null;
 }
 
-async function rejectNeedRequest(prisma, id, reason) {
-  const current = await prisma.needRequest.findUnique({ where: { id } });
+async function rejectNeedRequest(prisma, id, reason, workspaceId) {
+  const current = await prisma.needRequest.findFirst({ where: { id, workspaceId } });
   if (!current) return null;
   if (!["draft", "submitted"].includes(current.status)) throw new Error("Cet état de besoins ne peut plus être rejeté.");
   const updated = await prisma.needRequest.update({ where: { id }, data: { status: "rejected", rejectedReason: String(reason || "").trim() || "Rejeté" }, include });

@@ -41,16 +41,16 @@ function serializeSession(session) {
 
 const include = { operator: true, movements: { orderBy: { createdAt: "asc" }, include: { payment: { select: { id: true } }, cashDisbursement: { select: { kind: true } }, cashDeposit: { select: { number: true, status: true } } } } };
 
-async function getActiveSession(prisma, userId) {
-  const session = await prisma.cashRegisterSession.findFirst({ where: { status: "open" }, orderBy: { openedAt: "desc" }, include });
+async function getActiveSession(prisma, userId, workspaceId) {
+  const session = await prisma.cashRegisterSession.findFirst({ where: { workspaceId, status: "open" }, orderBy: { openedAt: "desc" }, include });
   return session ? serializeSession(session) : null;
 }
 
-async function openSession(prisma, userId, data = {}) {
-  const current = await prisma.cashRegisterSession.findFirst({ where: { status: "open" } });
+async function openSession(prisma, userId, data = {}, workspaceId) {
+  const current = await prisma.cashRegisterSession.findFirst({ where: { workspaceId, status: "open" } });
   if (current) throw new Error("Une session de caisse est déjà ouverte.");
   const day = businessDate(data.businessDate || new Date());
-  const existingDay = await prisma.cashRegisterSession.findFirst({ where: { businessDate: day } });
+  const existingDay = await prisma.cashRegisterSession.findFirst({ where: { workspaceId, businessDate: day } });
   if (existingDay) {
     const error = new Error(`La caisse de la journée ${businessDateLabel(day)} est déjà clôturée. Aucun mouvement ne peut être ajouté à cette journée.`);
     error.code = "CASH_SESSION_CLOSED";
@@ -59,17 +59,17 @@ async function openSession(prisma, userId, data = {}) {
   const currency = String(data.currency || "EUR").trim().toUpperCase();
   const openingBalance = Number(data.openingBalance || 0);
   const openingBalances = data.openingBalances && typeof data.openingBalances === "object" ? data.openingBalances : { [currency]: openingBalance };
-  const session = await prisma.cashRegisterSession.create({ data: { userId, businessDate: day, currency, openingBalance: new Prisma.Decimal(openingBalance), openingBalances, notes: data.notes || null }, include });
+  const session = await prisma.cashRegisterSession.create({ data: { workspaceId, userId, businessDate: day, currency, openingBalance: new Prisma.Decimal(openingBalance), openingBalances, notes: data.notes || null }, include });
   return serializeSession(session);
 }
 
-async function listSessions(prisma, userId) {
-  const sessions = await prisma.cashRegisterSession.findMany({ orderBy: { openedAt: "desc" }, take: 50, include });
+async function listSessions(prisma, userId, workspaceId) {
+  const sessions = await prisma.cashRegisterSession.findMany({ where: { workspaceId }, orderBy: { openedAt: "desc" }, take: 50, include });
   return sessions.map(serializeSession);
 }
 
-async function getCarryForward(prisma, userId) {
-  const previous = await prisma.cashRegisterSession.findFirst({ where: { status: "closed" }, orderBy: [{ businessDate: "desc" }, { closedAt: "desc" }], select: { businessDate: true, currency: true, closingBalance: true, closingBalances: true } });
+async function getCarryForward(prisma, userId, workspaceId) {
+  const previous = await prisma.cashRegisterSession.findFirst({ where: { workspaceId, status: "closed" }, orderBy: [{ businessDate: "desc" }, { closedAt: "desc" }], select: { businessDate: true, currency: true, closingBalance: true, closingBalances: true } });
   if (!previous) return { sourceDate: null, balances: {} };
   const balances = previous.closingBalances && typeof previous.closingBalances === "object"
     ? Object.fromEntries(Object.entries(previous.closingBalances).map(([currency, amount]) => [String(currency).toUpperCase(), Number(amount || 0)]))
@@ -77,11 +77,11 @@ async function getCarryForward(prisma, userId) {
   return { sourceDate: businessDateLabel(previous.businessDate), balances };
 }
 
-async function getDailyReport(prisma, user, value = new Date()) {
+async function getDailyReport(prisma, user, value = new Date(), workspaceId) {
   const day = businessDate(value);
   const nextDay = new Date(day);
   nextDay.setUTCDate(nextDay.getUTCDate() + 1);
-  const sessions = await prisma.cashRegisterSession.findMany({ where: { OR: [{ businessDate: day }, { movements: { some: { createdAt: { gte: day, lt: nextDay } } } }] }, orderBy: { openedAt: "asc" }, include });
+  const sessions = await prisma.cashRegisterSession.findMany({ where: { workspaceId, OR: [{ businessDate: day }, { movements: { some: { createdAt: { gte: day, lt: nextDay } } } }] }, orderBy: { openedAt: "asc" }, include });
   const report = { date: businessDateLabel(day), sessions: sessions.map(serializeSession), totals: {}, inTotals: {}, outTotals: {}, depositTotals: {}, netTotals: {} };
   for (const session of report.sessions) {
     for (const [currency, amount] of Object.entries(session.expectedBalances || {})) {
@@ -98,14 +98,14 @@ async function getDailyReport(prisma, user, value = new Date()) {
   return report;
 }
 
-async function getMonthlyReport(prisma, user, value = new Date()) {
+async function getMonthlyReport(prisma, user, value = new Date(), workspaceId) {
   const raw = String(value || "").slice(0, 7);
   const match = /^(\d{4})-(\d{2})$/.exec(raw);
   const year = match ? Number(match[1]) : new Date().getUTCFullYear();
   const month = match ? Number(match[2]) - 1 : new Date().getUTCMonth();
   const start = new Date(Date.UTC(year, month, 1));
   const end = new Date(Date.UTC(year, month + 1, 1));
-  const sessions = await prisma.cashRegisterSession.findMany({ where: { OR: [{ businessDate: { gte: start, lt: end } }, { movements: { some: { createdAt: { gte: start, lt: end } } } }] }, orderBy: { openedAt: "asc" }, include });
+  const sessions = await prisma.cashRegisterSession.findMany({ where: { workspaceId, OR: [{ businessDate: { gte: start, lt: end } }, { movements: { some: { createdAt: { gte: start, lt: end } } } }] }, orderBy: { openedAt: "asc" }, include });
   const report = { period: `${year}-${String(month + 1).padStart(2, "0")}`, sessions: sessions.map(serializeSession), inTotals: {}, outTotals: {}, depositTotals: {}, netTotals: {} };
   for (const session of report.sessions) {
     for (const movement of (session.movements || []).filter((item) => item.createdAt >= start.toISOString() && item.createdAt < end.toISOString())) {
@@ -119,9 +119,9 @@ async function getMonthlyReport(prisma, user, value = new Date()) {
   return report;
 }
 
-async function getReportHistory(prisma, user, pagination = null) {
+async function getReportHistory(prisma, user, pagination = null, workspaceId) {
   const sessions = await prisma.cashRegisterSession.findMany({
-    where: { status: "closed" },
+    where: { workspaceId, status: "closed" },
     orderBy: [{ businessDate: "desc" }, { closedAt: "desc" }],
     ...(pagination ? { skip: pagination.skip, take: pagination.take } : { take: 90 }),
     select: { id: true, businessDate: true, currency: true, closingBalance: true, closingBalances: true, openedAt: true, closedAt: true, operator: { select: { id: true, name: true, email: true } } }
@@ -136,12 +136,12 @@ async function getReportHistory(prisma, user, pagination = null) {
     operator: session.operator
   }));
   return pagination
-    ? paginateResult(items, await prisma.cashRegisterSession.count({ where: { status: "closed" } }), pagination)
+    ? paginateResult(items, await prisma.cashRegisterSession.count({ where: { workspaceId, status: "closed" } }), pagination)
     : items;
 }
 
-async function closeSession(prisma, id, userId, data = {}) {
-  const session = await prisma.cashRegisterSession.findFirst({ where: { id, status: "open" }, include });
+async function closeSession(prisma, id, userId, data = {}, workspaceId) {
+  const session = await prisma.cashRegisterSession.findFirst({ where: { id, workspaceId, status: "open" }, include });
   if (!session) return null;
   const current = serializeSession(session);
   const closingBalance = Number(data.closingBalance);
@@ -155,10 +155,10 @@ async function closeSession(prisma, id, userId, data = {}) {
   return serializeSession(updated);
 }
 
-async function addMovement(prisma, userId, data = {}) {
-  const session = await prisma.cashRegisterSession.findFirst({ where: { id: data.sessionId, status: "open" } });
+async function addMovement(prisma, userId, data = {}, workspaceId) {
+  const session = await prisma.cashRegisterSession.findFirst({ where: { id: data.sessionId, workspaceId, status: "open" } });
   if (!session) {
-    const closedToday = await prisma.cashRegisterSession.findFirst({ where: { status: "closed", businessDate: businessDate(new Date()) }, select: { businessDate: true } });
+    const closedToday = await prisma.cashRegisterSession.findFirst({ where: { workspaceId, status: "closed", businessDate: businessDate(new Date()) }, select: { businessDate: true } });
     const error = new Error(closedToday ? `La caisse de la journée ${businessDateLabel(closedToday.businessDate)} est déjà clôturée. Ouvrez une nouvelle journée pour enregistrer un mouvement.` : "Aucune session de caisse ouverte.");
     error.code = closedToday ? "CASH_SESSION_CLOSED" : "CASH_SESSION_REQUIRED";
     throw error;
@@ -166,13 +166,13 @@ async function addMovement(prisma, userId, data = {}) {
   if (data.type === "out") throw new Error("Les sorties doivent être enregistrées via un bon de décaissement.");
   const type = "in";
   const currency = String(data.currency || session.currency || "EUR").trim().toUpperCase();
-  const movement = await prisma.cashRegisterMovement.create({ data: { sessionId: session.id, userId, type, amount: new Prisma.Decimal(data.amount || 0), currency, description: String(data.description || "Mouvement de caisse").trim() } });
+  const movement = await prisma.cashRegisterMovement.create({ data: { workspaceId, sessionId: session.id, userId, type, amount: new Prisma.Decimal(data.amount || 0), currency, description: String(data.description || "Mouvement de caisse").trim() } });
   return { ...movement, amount: Number(movement.amount), createdAt: movement.createdAt.toISOString() };
 }
 
-async function deleteMovement(prisma, id) {
+async function deleteMovement(prisma, id, workspaceId) {
   const movement = await prisma.cashRegisterMovement.findUnique({
-    where: { id },
+    where: { id, workspaceId },
     include: { payment: { select: { id: true } }, cashDisbursement: { select: { number: true } }, cashDeposit: { select: { number: true } } }
   });
   if (!movement) return null;
@@ -185,12 +185,12 @@ async function deleteMovement(prisma, id) {
   return movement;
 }
 
-async function resetCashRegisterData(prisma) {
+async function resetCashRegisterData(prisma, workspaceId) {
   return prisma.$transaction(async (transaction) => {
-    const movements = await transaction.cashRegisterMovement.deleteMany({});
-    const sessions = await transaction.cashRegisterSession.deleteMany({});
-    const disbursements = await transaction.cashDisbursement.deleteMany({});
-    const deposits = await transaction.cashDeposit.deleteMany({});
+    const movements = await transaction.cashRegisterMovement.deleteMany({ where: { workspaceId } });
+    const sessions = await transaction.cashRegisterSession.deleteMany({ where: { workspaceId } });
+    const disbursements = await transaction.cashDisbursement.deleteMany({ where: { workspaceId } });
+    const deposits = await transaction.cashDeposit.deleteMany({ where: { workspaceId } });
     return {
       movements: movements.count,
       sessions: sessions.count,

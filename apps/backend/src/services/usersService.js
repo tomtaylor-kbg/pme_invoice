@@ -12,8 +12,13 @@ function normalizeStatus(status) {
   return ALLOWED_STATUSES.has(status) ? status : "active";
 }
 
-async function listUsers(prisma) {
+async function listUsers(prisma, workspaceId, organizationId) {
   const users = await prisma.user.findMany({
+    where: {
+      memberships: {
+        some: { workspaceId, status: "active" }
+      }
+    },
     orderBy: { createdAt: "desc" },
     select: {
       id: true,
@@ -23,7 +28,12 @@ async function listUsers(prisma) {
       role: true,
       status: true,
       createdAt: true,
-      updatedAt: true
+      updatedAt: true,
+      memberships: {
+        where: { workspace: { organizationId } },
+        include: { workspace: true },
+        orderBy: { createdAt: "asc" }
+      }
     }
   });
 
@@ -31,31 +41,57 @@ async function listUsers(prisma) {
 }
 
 async function createUser(prisma, data) {
+  const { workspaceAssignments, ...userData } = data;
   const user = await prisma.user.create({
     data: {
-      ...data,
-      email: String(data.email || "").trim() || null,
-      role: normalizeRole(data.role),
-      status: normalizeStatus(data.status),
-      passwordHash: normalizePasswordForStorage(data.passwordHash) || ""
+      ...userData,
+      email: String(userData.email || "").trim() || null,
+      role: normalizeRole(userData.role),
+      status: normalizeStatus(userData.status),
+      passwordHash: normalizePasswordForStorage(userData.passwordHash) || "",
+      ...(Array.isArray(workspaceAssignments) && workspaceAssignments.length ? {
+        memberships: {
+          create: workspaceAssignments.map((assignment) => ({
+            workspaceId: assignment.workspaceId,
+            role: normalizeRole(assignment.role || userData.role),
+            status: normalizeStatus(assignment.status)
+          }))
+        }
+      } : {})
     }
   });
-  return serializeUser(user);
+  const enriched = await prisma.user.findUnique({ where: { id: user.id }, include: { memberships: { include: { workspace: true } } } });
+  return serializeUser(enriched || user);
 }
 
 async function updateUser(prisma, id, data) {
+  const { workspaceAssignments, ...userData } = data;
   const user = await prisma.user.update({
     where: { id },
     data: {
-      ...data,
-      ...(data.email !== undefined ? { email: String(data.email || "").trim() || null } : {}),
-      ...(data.role !== undefined ? { role: normalizeRole(data.role) } : {}),
-      ...(data.status !== undefined ? { status: normalizeStatus(data.status) } : {}),
-      ...(data.passwordHash !== undefined && data.passwordHash !== "" ? { passwordHash: normalizePasswordForStorage(data.passwordHash) } : {})
+      ...userData,
+      ...(userData.email !== undefined ? { email: String(userData.email || "").trim() || null } : {}),
+      ...(userData.role !== undefined ? { role: normalizeRole(userData.role) } : {}),
+      ...(userData.status !== undefined ? { status: normalizeStatus(userData.status) } : {}),
+      ...(userData.passwordHash !== undefined && userData.passwordHash !== "" ? { passwordHash: normalizePasswordForStorage(userData.passwordHash) } : {})
     }
   });
 
-  return serializeUser(user);
+  if (Array.isArray(workspaceAssignments)) {
+    await prisma.workspaceMembership.deleteMany({ where: { userId: id } });
+    if (workspaceAssignments.length) {
+      await prisma.workspaceMembership.createMany({
+        data: workspaceAssignments.map((assignment) => ({
+          userId: id,
+          workspaceId: assignment.workspaceId,
+          role: normalizeRole(assignment.role || user.role),
+          status: normalizeStatus(assignment.status)
+        }))
+      });
+    }
+  }
+  const enriched = await prisma.user.findUnique({ where: { id }, include: { memberships: { include: { workspace: true } } } });
+  return serializeUser(enriched || user);
 }
 
 async function deleteUser(prisma, id) {

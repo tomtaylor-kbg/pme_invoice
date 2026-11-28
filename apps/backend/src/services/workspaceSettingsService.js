@@ -1,6 +1,28 @@
 const { serializeWorkspaceSetting } = require("../utils/serializers");
 
 const WORKSPACE_SETTINGS_ID = "singleton";
+const ADDRESS_SETTING_KEYS = new Set(["addressLine1", "addressLine2", "postalCode", "city", "country"]);
+const SHARED_SETTING_KEYS = Object.keys({
+  setupCompleted: true,
+  companyName: true,
+  companyAcronym: true,
+  logoDataUrl: true,
+  businessSector: true,
+  vatRate: true,
+  defaultCurrency: true,
+  exchangeRateCdfPerUsd: true,
+  phone: true,
+  phone2: true,
+  email: true,
+  website: true,
+  rccm: true,
+  bankNumber1: true,
+  bankNumber2: true,
+  idNat: true,
+  taxNumber: true,
+  invoicePrefix: true,
+  paymentTermsDays: true
+});
 
 const DEFAULT_WORKSPACE_SETTINGS = {
   setupCompleted: false,
@@ -58,22 +80,35 @@ function normalizeWorkspaceSettings(data = {}) {
   };
 }
 
-async function ensureWorkspaceSettings(prisma) {
-  const existing = await prisma.workspaceSetting.findUnique({
-    where: { id: WORKSPACE_SETTINGS_ID }
+async function ensureWorkspaceSettings(prisma, workspaceId = "bureau_main") {
+  const workspace = await prisma.workspace.findUnique({
+    where: { id: workspaceId },
+    select: { organizationId: true }
   });
+  const existing = await prisma.workspaceSetting.findFirst({
+    where: { workspaceId }
+  });
+
+  const canonical = workspace
+    ? await prisma.workspaceSetting.findFirst({
+        where: { workspace: { organizationId: workspace.organizationId, isDefault: true } }
+      })
+    : null;
 
   if (existing) {
     return {
-      settings: serializeWorkspaceSetting(existing),
+      settings: serializeWorkspaceSetting({ ...existing, ...(canonical ? pickSharedSettings(canonical) : {}) }),
       created: false
     };
   }
 
   const created = await prisma.workspaceSetting.create({
     data: {
-      id: WORKSPACE_SETTINGS_ID,
-      ...DEFAULT_WORKSPACE_SETTINGS
+      id: workspaceId === "bureau_main" ? WORKSPACE_SETTINGS_ID : `${workspaceId}_settings`,
+      workspaceId,
+      ...DEFAULT_WORKSPACE_SETTINGS,
+      ...(canonical ? pickSharedSettings(canonical) : {}),
+      setupCompleted: canonical?.setupCompleted ?? true
     }
   });
 
@@ -83,22 +118,35 @@ async function ensureWorkspaceSettings(prisma) {
   };
 }
 
-async function getWorkspaceSettings(prisma) {
-  return ensureWorkspaceSettings(prisma);
+async function getWorkspaceSettings(prisma, workspaceId) {
+  return ensureWorkspaceSettings(prisma, workspaceId);
 }
 
-async function updateWorkspaceSettings(prisma, data) {
+async function updateWorkspaceSettings(prisma, workspaceId, data) {
   const normalized = normalizeWorkspaceSettings(data);
-  const settings = await prisma.workspaceSetting.upsert({
-    where: { id: WORKSPACE_SETTINGS_ID },
-    update: normalized,
-    create: {
-      id: WORKSPACE_SETTINGS_ID,
-      ...normalized
+  const workspace = await prisma.workspace.findUnique({ where: { id: workspaceId }, select: { organizationId: true } });
+  const existing = await prisma.workspaceSetting.findFirst({ where: { workspaceId } });
+  const sharedData = pickSharedSettings(normalized);
+  const addressData = Object.fromEntries(Object.entries(normalized).filter(([key]) => ADDRESS_SETTING_KEYS.has(key)));
+  const settings = await prisma.$transaction(async (tx) => {
+    const current = existing
+      ? await tx.workspaceSetting.update({ where: { id: existing.id }, data: { ...sharedData, ...addressData } })
+      : await tx.workspaceSetting.create({ data: { id: workspaceId === "bureau_main" ? WORKSPACE_SETTINGS_ID : `${workspaceId}_settings`, workspaceId, ...sharedData, ...addressData } });
+    if (workspace?.organizationId) {
+      const workspaceRows = await tx.workspace.findMany({ where: { organizationId: workspace.organizationId }, select: { id: true } });
+      const otherWorkspaceIds = workspaceRows.map((row) => row.id).filter((id) => id !== workspaceId);
+      if (otherWorkspaceIds.length) {
+        await tx.workspaceSetting.updateMany({ where: { workspaceId: { in: otherWorkspaceIds } }, data: sharedData });
+      }
     }
+    return current;
   });
 
   return serializeWorkspaceSetting(settings);
+}
+
+function pickSharedSettings(settings) {
+  return Object.fromEntries(SHARED_SETTING_KEYS.filter((key) => settings[key] !== undefined).map((key) => [key, settings[key]]));
 }
 
 module.exports = {

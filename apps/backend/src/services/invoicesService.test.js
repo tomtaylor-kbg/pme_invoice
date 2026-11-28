@@ -74,9 +74,9 @@ test("createInvoice gives Prisma enough time for its transaction", async () => {
   assert.equal(invoice.number, "FAC-2026-0001");
 });
 
-test("createInvoice laisse vide l'email d'un client ponctuel non renseigné", async () => {
+test("createInvoice conserve le client ponctuel sans créer de fiche CRM", async () => {
   const now = new Date("2026-09-26T12:00:00.000Z");
-  let createdClientData;
+  let createdInvoiceData;
   const invoiceRecord = {
     id: "invoice-2",
     number: "FAC-2026-0002",
@@ -94,14 +94,11 @@ test("createInvoice laisse vide l'email d'un client ponctuel non renseigné", as
       findUnique: async () => ({ currentSequence: 1 }),
       update: async () => ({ currentSequence: 2 })
     },
-    client: {
-      create: async ({ data }) => {
-        createdClientData = data;
-        return { id: "client-ponctuel" };
-      }
-    },
     invoice: {
-      create: async () => invoiceRecord
+      create: async ({ data }) => {
+        createdInvoiceData = data;
+        return invoiceRecord;
+      }
     }
   };
   const prisma = {
@@ -118,5 +115,7 @@ test("createInvoice laisse vide l'email d'un client ponctuel non renseigné", as
     dueDate: now.toISOString()
   });
 
-  assert.equal(createdClientData.email, "");
+  assert.equal(createdInvoiceData.clientId, null);
+  assert.equal(createdInvoiceData.customerName, "Client comptoir");
+  assert.equal(createdInvoiceData.customerEmail, null);
 });

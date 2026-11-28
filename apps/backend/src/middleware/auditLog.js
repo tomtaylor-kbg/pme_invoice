@@ -212,6 +212,7 @@ function auditLogMiddleware(prisma) {
       prisma.auditLog.create({
         data: {
           userId: user.id,
+          workspaceId: req.workspace?.id || req.user?.workspaceId || "bureau_main",
           actorName: user.name || user.email || "Utilisateur",
           actorEmail: user.email || "",
           action,

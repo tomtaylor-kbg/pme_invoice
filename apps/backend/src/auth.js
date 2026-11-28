@@ -97,9 +97,20 @@ async function loginWithCredentials(prisma, username, password) {
     }
   });
 
+  const sessionUser = await prisma.user.findUnique({
+    where: { id: user.id },
+    include: {
+      memberships: {
+        where: { status: "active", workspace: { status: "active" } },
+        include: { workspace: true },
+        orderBy: { createdAt: "asc" }
+      }
+    }
+  });
+
   return {
     token,
-    user: serializeUser(user)
+    user: serializeUser(sessionUser || user)
   };
 }
 
@@ -126,7 +137,12 @@ async function resolveSession(prisma, token) {
       role: true,
       status: true,
       createdAt: true,
-      updatedAt: true
+      updatedAt: true,
+      memberships: {
+        where: { status: "active", workspace: { status: "active" } },
+        include: { workspace: true },
+        orderBy: { createdAt: "asc" }
+      }
     }
   });
 
