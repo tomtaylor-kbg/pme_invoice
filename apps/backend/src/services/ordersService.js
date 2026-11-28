@@ -186,6 +186,18 @@ async function updateOrder(prisma, id, data, user) {
     ? await prisma.order.findFirst({ where: { id, workspaceId: user.workspaceId }, include: { lines: true } })
     : await prisma.order.findUnique({ where: { id }, include: { lines: true } });
   if (!existing) return null;
+  if (existing.paymentStatus === "paid") {
+    const lockedFields = [
+      "clientId", "customerName", "customerCompany", "customerEmail", "customerPhone", "customerAddress",
+      "proformaId", "lines", "currency", "issueDate", "dueDate", "priority", "notes", "total"
+    ];
+    const requestedLockedField = lockedFields.find((field) => data[field] !== undefined);
+    if (requestedLockedField) {
+      const error = new Error("Cette commande est verrouillée après encaissement. Les informations facturées ne peuvent plus être modifiées.");
+      error.code = "ORDER_PAID_LOCKED";
+      throw error;
+    }
+  }
   if (user?.workspaceId && data.clientId) {
     const client = await prisma.client.findFirst({ where: { id: data.clientId, workspaceId: user.workspaceId }, select: { id: true } });
     if (!client) throw new Error("Le client sélectionné n’appartient pas à ce Bureau.");
@@ -271,11 +283,6 @@ async function transitionOrder(prisma, id, actionName, data = {}, user) {
   if (["start", "block", "resume", "complete"].includes(actionName) && user?.role === "order_operator" && existing.operatorId !== user.id) {
     const error = new Error("Cette commande ne vous est pas affectée.");
     error.code = "ORDER_ACTION_FORBIDDEN";
-    throw error;
-  }
-  if (actionName === "release" && !existing.operatorId) {
-    const error = new Error("Affectez un opérateur avant de remettre la commande à la production.");
-    error.code = "ORDER_OPERATOR_REQUIRED";
     throw error;
   }
   if (actionName === "block" && !String(data.blockedReason || "").trim()) {

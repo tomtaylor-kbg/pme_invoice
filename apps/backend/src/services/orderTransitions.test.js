@@ -23,12 +23,18 @@ test("un opérateur ne peut pas agir sur la commande d'un autre opérateur", asy
   );
 });
 
-test("la remise à la production exige un opérateur affecté", async () => {
-  const prisma = { order: { findFirst: async () => orderFixture({ status: "ready", operatorId: null }) } };
-  await assert.rejects(
-    transitionOrder(prisma, "order-1", "release", {}, { id: "cashier-1", role: "cashier", workspaceId: "bureau-a" }),
-    (error) => error.code === "ORDER_OPERATOR_REQUIRED"
-  );
+test("la remise à la production peut précéder l'affectation de l'opérateur", async () => {
+  const updated = orderFixture({ status: "assigned", operatorId: null });
+  const tx = {
+    orderEvent: { create: async () => ({}) },
+    order: { update: async () => updated }
+  };
+  const prisma = {
+    order: { findFirst: async () => orderFixture({ status: "ready", operatorId: null }) },
+    $transaction: async (callback) => callback(tx)
+  };
+  const result = await transitionOrder(prisma, "order-1", "release", {}, { id: "cashier-1", role: "cashier", workspaceId: "bureau-a" });
+  assert.equal(result.status, "assigned");
 });
 
 test("le blocage exige un motif", async () => {

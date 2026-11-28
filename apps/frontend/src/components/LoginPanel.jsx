@@ -5,6 +5,7 @@ import { ToastViewport } from "./ui";
 export function LoginPanel({ onSubmit, loading, error }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [activeTab, setActiveTab] = useState("login");
   const { theme, toggleTheme, toasts, dismissToast, notifyError, workspaceSettings } = useWorkspace();
   const isDark = theme === "dark";
@@ -68,7 +69,10 @@ export function LoginPanel({ onSubmit, loading, error }) {
               <label htmlFor="login-password">Mot de passe</label>
               <div className="login-input-wrap">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
-                <input id="login-password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} />
+                <input id="login-password" type={showPassword ? "text" : "password"} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} />
+                <button className="login-password-toggle" type="button" onClick={() => setShowPassword((current) => !current)} aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"} aria-pressed={showPassword}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">{showPassword ? <><path d="M3 3l18 18" /><path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" /><path d="M9.9 5.2A10.9 10.9 0 0 1 12 5c5.2 0 8.7 4.8 9.7 7-.4.9-1.4 2.4-2.9 3.7M6.2 6.2C4.2 7.5 2.8 9.5 2.3 12c.7 1.6 2.5 4 5.5 5.8A9.8 9.8 0 0 0 12 19c1 0 2-.2 2.9-.5" /></> : <><path d="M2.3 12C3.3 9.8 6.8 5 12 5s8.7 4.8 9.7 7c-1 2.2-4.5 7-9.7 7s-8.7-4.8-9.7-7Z" /><circle cx="12" cy="12" r="2.5" /></>}</svg>
+                </button>
               </div>
               <button className="login-forgot-link" type="button" onClick={() => setActiveTab("help")}>Mot de passe oublié ?</button>
               <button className="primary-button login-submit" type="submit" disabled={loading}>

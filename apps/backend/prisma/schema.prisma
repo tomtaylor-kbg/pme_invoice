@@ -120,7 +120,7 @@ model Client {
   workspaceId   String
   firstName     String
   lastName      String?
-  email         String
+  email         String?
   phone         String?
   company       String?
   clientType    String         @default("individual")

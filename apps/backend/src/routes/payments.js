@@ -13,19 +13,17 @@ function createPaymentsRouter({ prisma, requireAuth, requireWorkspace }) {
   const router = express.Router();
   router.use(requireAuth, requireWorkspace);
 
-  router.get("/invoices/:invoiceId/payments", requireRole("admin", "director", "receptionist", "cashier"), async (req, res, next) => {
+  router.get("/invoices/:invoiceId/payments", requireRole("admin", "director", "cashier"), async (req, res, next) => {
     try {
       const payments = await listInvoicePayments(prisma, req.params.invoiceId, req.workspace.id);
       if (!payments) {
         return res.status(404).json({ message: "Facture introuvable." });
       }
       res.json(payments);
-    } catch (error) {
-      next(error);
-    }
+    } catch (error) { next(error); }
   });
 
-  router.post("/invoices/:invoiceId/payments", requireRole("admin", "director", "receptionist", "cashier"), async (req, res, next) => {
+  router.post("/invoices/:invoiceId/payments", requireRole("admin", "director", "cashier"), async (req, res, next) => {
     try {
       const validationError = validatePaymentBody(req.body);
       if (validationError) {
@@ -43,11 +41,12 @@ function createPaymentsRouter({ prisma, requireAuth, requireWorkspace }) {
 
       res.status(201).json(payment);
     } catch (error) {
+      if (error.code === "PAYMENT_EXCEEDS_BALANCE") return res.status(409).json({ message: error.message });
       next(error);
     }
   });
 
-  router.patch("/payments/:id", requireRole("admin", "director", "receptionist", "cashier"), async (req, res, next) => {
+  router.patch("/payments/:id", requireRole("admin", "director", "cashier"), async (req, res, next) => {
     try {
       const validationError = validatePaymentBody(req.body, { requireAmount: false });
       if (validationError) {
@@ -61,11 +60,12 @@ function createPaymentsRouter({ prisma, requireAuth, requireWorkspace }) {
 
       res.json(payment);
     } catch (error) {
+      if (error.code === "PAYMENT_EXCEEDS_BALANCE") return res.status(409).json({ message: error.message });
       next(error);
     }
   });
 
-  router.delete("/payments/:id", requireRole("admin", "director", "receptionist", "cashier"), async (req, res, next) => {
+  router.delete("/payments/:id", requireRole("admin", "director", "cashier"), async (req, res, next) => {
     try {
       const deleted = await deleteInvoicePayment(prisma, req.params.id, req.workspace.id);
       if (!deleted) {
@@ -77,7 +77,7 @@ function createPaymentsRouter({ prisma, requireAuth, requireWorkspace }) {
     }
   });
 
-  router.get("/payments/:id/receipt", requireRole("admin", "director", "receptionist", "cashier"), async (req, res, next) => {
+  router.get("/payments/:id/receipt", requireRole("admin", "director", "cashier"), async (req, res, next) => {
     try {
       const receipt = await getPaymentReceipt(prisma, req.params.id, req.workspace.id);
       if (!receipt) return res.status(404).json({ message: "Reçu introuvable." });

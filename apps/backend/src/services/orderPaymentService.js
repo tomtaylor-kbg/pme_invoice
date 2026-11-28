@@ -15,10 +15,23 @@ function normalizeAmount(value) {
 }
 
 function serializeInvoiceForPayment(invoice, payment, receipt) {
+  const client = invoice.client || (invoice.customerName || invoice.customerCompany || invoice.customerEmail || invoice.customerPhone || invoice.customerAddress
+    ? {
+        id: null,
+        firstName: invoice.customerName || "",
+        lastName: null,
+        displayName: invoice.customerName || invoice.customerCompany || "",
+        company: invoice.customerCompany || null,
+        email: invoice.customerEmail || "",
+        phone: invoice.customerPhone || null,
+        address: invoice.customerAddress || null,
+        isPunctual: true
+      }
+    : null);
   return {
     id: invoice.id, number: invoice.number, status: invoice.status, currency: invoice.currency,
     total: Number(invoice.total), issueDate: invoice.issueDate.toISOString(), dueDate: invoice.dueDate.toISOString(),
-    clientId: invoice.clientId, client: invoice.client || null, customerName: invoice.customerName, customerCompany: invoice.customerCompany,
+    clientId: invoice.clientId, client, customerName: invoice.customerName, customerCompany: invoice.customerCompany,
     customerEmail: invoice.customerEmail, customerPhone: invoice.customerPhone, customerAddress: invoice.customerAddress,
     notes: invoice.notes,
     lines: (invoice.lines || []).map((line) => ({ id: line.id, description: line.description, quantity: line.quantity, unitPrice: Number(line.unitPrice), lineTotal: Number(line.unitPrice) * Number(line.quantity || 0) })),

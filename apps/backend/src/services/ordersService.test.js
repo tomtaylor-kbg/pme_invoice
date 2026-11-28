@@ -60,7 +60,7 @@ test("un opérateur peut démarrer une commande qui lui est affectée", async ()
     orderEvent: { create: async () => ({}) }
   };
   const prisma = {
-    order: { findUnique: async () => existing },
+    order: { findUnique: async () => existing, findFirst: async () => existing },
     $transaction: async (callback) => callback(tx)
   };
 
@@ -86,6 +86,35 @@ test("une transition interdite est refusée", async () => {
     updateOrder(prisma, "order-1", { status: "completed" }, { id: "manager-1", role: "order_manager" }),
     /Transition impossible/
   );
+});
+
+test("une commande encaissée verrouille ses données commerciales", async () => {
+  const prisma = { order: { findUnique: async () => orderFixture({ paymentStatus: "paid" }) } };
+
+  await assert.rejects(
+    updateOrder(prisma, "order-1", { lines: [{ description: "Nouvelle ligne", quantity: 2, unitPrice: 50 }] }, { id: "reception-1", role: "receptionist" }),
+    (error) => error.code === "ORDER_PAID_LOCKED"
+  );
+});
+
+test("une commande encaissée peut encore être affectée à un opérateur", async () => {
+  const existing = orderFixture({ status: "ready", paymentStatus: "paid", operatorId: null, operator: null });
+  const updated = orderFixture({ status: "ready", paymentStatus: "paid", operatorId: "operator-2" });
+  let updateData;
+  const tx = {
+    order: { update: async ({ data }) => { updateData = data; return updated; }, findUnique: async () => updated },
+    orderEvent: { create: async () => ({}) }
+  };
+  const prisma = {
+    order: { findUnique: async () => existing, findFirst: async () => existing },
+    user: { findFirst: async () => ({ id: "operator-2" }) },
+    $transaction: async (callback) => callback(tx)
+  };
+
+  const result = await updateOrder(prisma, "order-1", { operatorId: "operator-2" }, { id: "reception-1", role: "receptionist", workspaceId: "bureau-a" });
+
+  assert.equal(updateData.operatorId, "operator-2");
+  assert.equal(result.operatorId, "operator-2");
 });
 
 test("createOrder crée une commande en attente sans opérateur", async () => {

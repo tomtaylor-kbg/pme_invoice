@@ -107,7 +107,7 @@ export function AppLayout() {
       setCashSessionOpen(false);
       return () => { active = false; };
     }
-    const canSeeNeeds = ["admin", "director"].includes(user.role);
+    const canSeeNeeds = ["admin", "director", "cashier"].includes(user.role);
     const canSeeCash = ["admin", "director", "cashier"].includes(user.role);
     Promise.all([
       getOrders(token),
@@ -128,11 +128,11 @@ export function AppLayout() {
   const visibleKeys = ["admin", "director"].includes(displayRole)
     ? allNavKeys
     : displayRole === "receptionist"
-      ? new Set(["dashboard", "invoices", "orders", "delivery-notes", "clients"])
+      ? new Set(["dashboard", "orders", "delivery-notes", "clients"])
       : displayRole === "accountant"
         ? new Set(["cash", "cash-reports"])
       : displayRole === "cashier"
-        ? new Set(["invoices", "orders", "cash", "cash-register", "cash-reports"])
+        ? new Set(["dashboard", "invoices", "orders", "cash", "cash-register", "cash-reports"])
       : displayRole === "order_manager"
         ? new Set(["orders", "clients", "delivery-notes"])
         : new Set(["orders"]);

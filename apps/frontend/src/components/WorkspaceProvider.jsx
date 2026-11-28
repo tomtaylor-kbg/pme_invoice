@@ -463,7 +463,7 @@ export function WorkspaceProvider({ children }) {
         getClients(currentToken),
         getWorkspaceSettings(currentToken).catch(() => null)
       ]);
-      const invoices = ["admin", "director", "receptionist", "cashier"].includes(me?.role) ? await getInvoices(currentToken) : [];
+      const invoices = ["admin", "director", "cashier"].includes(me?.role) ? await getInvoices(currentToken) : [];
       const users = ["admin", "director"].includes(me?.role) ? await getUsers(currentToken) : [];
       const serverSettings = normalizeWorkspaceSettings(workspaceSettingsPayload?.settings || workspaceSettingsPayload || defaultWorkspaceSettings());
       const legacySettings = legacyWorkspaceSettingsRef.current;
@@ -853,6 +853,11 @@ export function WorkspaceProvider({ children }) {
           paidAt: forms.payment.paidAt || todayISO()
         };
         const paymentInvoice = data.invoices.find((invoice) => invoice.id === paymentInvoiceId);
+        const currentPayment = paymentInvoice?.payments?.find((payment) => payment.id === editor.id);
+        const maximumAmount = Math.max(0, Number(paymentInvoice?.balanceDue ?? paymentInvoice?.total ?? 0) + Number(currentPayment?.amount || 0));
+        if (payload.amount > maximumAmount + 0.005) {
+          throw new Error(`Le montant ne peut pas dépasser le solde restant de ${money(maximumAmount, paymentInvoice?.currency)}.`);
+        }
 
         if (editor.kind === "payment" && editor.id) {
           await updateInvoicePayment(token, editor.id, payload);

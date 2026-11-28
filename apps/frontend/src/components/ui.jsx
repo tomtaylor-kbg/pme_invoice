@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { NavLink } from "react-router-dom";
+import { useWorkspace } from "./WorkspaceProvider";
 import {
   slug,
   money,
@@ -39,6 +40,7 @@ export function SectionHeader({ title, buttonLabel, onButtonClick }) {
 }
 
 export function CashSubtabs() {
+  const { user } = useWorkspace();
   const tabs = [
     ["/cash", "Sorties de caisse"],
     ["/cash-deposits", "Versements"],
@@ -46,7 +48,10 @@ export function CashSubtabs() {
     ["/cash-register", "Journal de caisse"],
     ["/cash-reports", "Rapports de caisse"]
   ];
-  return <nav className="cash-subtabs" aria-label="Navigation de la caisse">{tabs.map(([path, label]) => <NavLink key={path} to={path} end className={({ isActive }) => isActive ? "active" : ""}>{label}</NavLink>)}</nav>;
+  const allowedPaths = ["admin", "director", "cashier"].includes(user?.role)
+    ? tabs.map(([path]) => path)
+    : ["/cash-register", "/cash-reports"];
+  return <nav className="cash-subtabs" aria-label="Navigation de la caisse">{tabs.filter(([path]) => allowedPaths.includes(path)).map(([path, label]) => <NavLink key={path} to={path} end className={({ isActive }) => isActive ? "active" : ""}>{label}</NavLink>)}</nav>;
 }
 
 export function ToastViewport({ toasts, onDismiss }) {

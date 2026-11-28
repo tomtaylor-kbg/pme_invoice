@@ -3,59 +3,90 @@ import { useNavigate } from "react-router-dom";
 import { useWorkspace } from "../WorkspaceProvider";
 import { DataLoadingState, OverlayActionButton, OverlayDialog, OverlaySaveIcon, SectionHeader, Table } from "../ui";
 import { buildMonthlyRevenueSeries, formatDate, money } from "../../utils/formatters";
-import { getActiveCashSession, getOrders, openCashSession } from "../../api";
+import { getActiveCashSession, getOrders, openCashSession, transitionOrder } from "../../api";
 
 function clientName(invoice) {
   const client = invoice.client || {};
   return client.company || [client.firstName, client.lastName].filter(Boolean).join(" ") || "Client";
 }
 
-function ReceptionistDashboard({ orders, refresh, navigate, isHydrating, loading }) {
-  const statuses = orders.reduce((result, order) => ({ ...result, [order.status]: Number(result[order.status] || 0) + 1 }), {});
-  const latestOrders = [...orders].sort((left, right) => new Date(right.createdAt || right.issueDate) - new Date(left.createdAt || left.issueDate)).slice(0, 6);
-  const orderStatusLabels = { pending: "À encaisser", ready: "Encaissée", assigned: "Affectée", processing: "En production", blocked: "Bloquée", completed: "Terminée", delivered: "Livrée", cancelled: "Annulée" };
-  const total = Object.entries(statuses).filter(([status]) => status !== "cancelled").reduce((sum, [, count]) => sum + Number(count || 0), 0);
-  const pending = Number(statuses.pending || 0);
-  const active = ["ready", "assigned", "processing", "blocked"].reduce((sum, status) => sum + Number(statuses[status] || 0), 0);
-  const processing = Number(statuses.processing || 0) + Number(statuses.blocked || 0);
-  const completed = Number(statuses.completed || 0);
-  const delivered = Number(statuses.delivered || 0);
+function ReceptionistDashboard({ orders, clients, user, refresh, navigate, isHydrating, loading }) {
+  const [search, setSearch] = useState("");
+  const today = new Date();
+  const todayStart = new Date(today); todayStart.setHours(0, 0, 0, 0);
+  const next48Hours = new Date(today.getTime() + 48 * 60 * 60 * 1000);
+  const activeOrders = orders.filter((order) => order.status !== "cancelled");
+  const countStatus = (status) => activeOrders.filter((order) => order.status === status).length;
+  const clientLabel = (client) => client?.company || client?.displayName || [client?.firstName, client?.lastName].filter(Boolean).join(" ") || "Client ponctuel";
+  const orderClientLabel = (order) => clientLabel(order.client) !== "Client ponctuel" ? clientLabel(order.client) : order.customerName || order.customerCompany || "Client ponctuel";
+  const orderDate = (order) => new Date(order.dueDate ? `${order.dueDate}T23:59:59` : order.createdAt || order.issueDate);
+  const createdToday = activeOrders.filter((order) => new Date(order.createdAt || order.issueDate) >= todayStart).length;
+  const toInform = activeOrders.filter((order) => order.status === "completed");
+  const upcoming = activeOrders.filter((order) => { const due = orderDate(order); return due >= today && due <= next48Hours && !["delivered", "completed"].includes(order.status); });
+  const blocked = activeOrders.filter((order) => order.status === "blocked");
+  const relationOrders = [...toInform.map((order) => ({ order, action: "inform" })), ...upcoming.map((order) => ({ order, action: "due" })), ...blocked.map((order) => ({ order, action: "blocked" }))].filter((item, index, list) => list.findIndex((candidate) => candidate.order.id === item.order.id) === index).slice(0, 5);
+  const latestOrders = [...activeOrders].sort((left, right) => new Date(right.createdAt || right.issueDate) - new Date(left.createdAt || left.issueDate)).slice(0, 5);
+  const recentClients = [...clients].sort((left, right) => new Date(right.updatedAt || right.createdAt || 0) - new Date(left.updatedAt || left.createdAt || 0)).slice(0, 5);
+  const searchableOrders = activeOrders.filter((order) => `${order.number} ${orderClientLabel(order)} ${order.client?.phone || ""}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const searchableClients = clients.filter((client) => `${clientLabel(client)} ${client.phone || ""} ${client.email || ""}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const openOrder = (order) => navigate(`/orders?open=${encodeURIComponent(order.id)}`);
+  const createForClient = (client) => navigate(`/orders?new=1&clientId=${encodeURIComponent(client.id)}`);
 
   return <div className="page-shell dashboard-page receptionist-dashboard">
-    <header className="hero activity-header">
-      <div><span className="eyebrow">Réception</span><h1>Suivi des commandes</h1><p>Vue globale de l’activité et de l’avancement des travaux.</p></div>
-      <div className="hero-actions"><button className="secondary-button" type="button" onClick={refresh}>Rafraîchir</button><button className="primary-button" type="button" onClick={() => navigate("/orders?new=1")}>Nouvelle commande</button></div>
+    <header className="hero activity-header receptionist-welcome-header">
+      <div><span className="eyebrow">Réception</span><h1>Bonjour {user?.name || user?.email || ""}</h1><p>Accueil client · {new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(today)}</p></div>
+      <div className="hero-actions"><button className="secondary-button" type="button" onClick={() => navigate("/clients?new=1")}>＋ Nouveau client</button><button className="primary-button" type="button" onClick={() => navigate("/orders?new=1")}>＋ Nouvelle commande</button></div>
     </header>
     <div className="page-scroll">
       {isHydrating || loading ? <DataLoadingState label="Chargement du suivi des commandes…" className="page-loading-state" /> : <>
-        <section className="receptionist-order-summary" aria-label="Indicateurs des commandes">
-          <article className="panel receptionist-order-card"><span>Total commandes</span><strong>{total}</strong><small>Toutes les commandes actives</small></article>
-          <article className="panel receptionist-order-card pending"><span>À encaisser</span><strong>{pending}</strong><small>En attente de paiement</small></article>
-          <article className="panel receptionist-order-card processing"><span>En cours</span><strong>{processing}</strong><small>En production ou bloquées</small></article>
-          <article className="panel receptionist-order-card completed"><span>Terminées</span><strong>{completed}</strong><small>Prêtes pour livraison</small></article>
-          <article className="panel receptionist-order-card delivered"><span>Livrées</span><strong>{delivered}</strong><small>Commandes clôturées</small></article>
+        <section className="receptionist-search panel"><span aria-hidden="true">⌕</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher un client ou une commande (nom, téléphone, CMD-2026-0002)" aria-label="Rechercher un client ou une commande" />{search.trim() && <div className="receptionist-search-results">{searchableClients.slice(0, 4).map((client) => <button type="button" key={`client-${client.id}`} onClick={() => createForClient(client)}><strong>{clientLabel(client)}</strong><small>{client.phone || client.email || "Client"} · Nouvelle commande</small></button>)}{searchableOrders.slice(0, 4).map((order) => <button type="button" key={`order-${order.id}`} onClick={() => openOrder(order)}><strong>{order.number}</strong><small>{orderClientLabel(order)} · Ouvrir la commande</small></button>)}{!searchableClients.length && !searchableOrders.length && <p>Aucun résultat.</p>}</div>}</section>
+        <section className="receptionist-client-summary" aria-label="Indicateurs réception">
+          <article className="panel receptionist-client-card"><span>Créées aujourd’hui</span><strong>{createdToday}</strong><small>Total des commandes actives : {activeOrders.length}</small></article>
+          <article className="panel receptionist-client-card attention"><span>Clients à informer</span><strong>{toInform.length}</strong><small>{toInform.length ? "Commande terminée" : "Aucun client à informer"}</small></article>
+          <article className="panel receptionist-client-card warning"><span>Échéances proches</span><strong>{upcoming.length}</strong><small>Dans les 48 heures</small></article>
+          <article className="panel receptionist-client-card danger"><span>Commandes bloquées</span><strong>{blocked.length}</strong><small>{blocked.length ? "Suivi nécessaire" : "Aucune commande bloquée"}</small></article>
         </section>
-        <section className="panel receptionist-order-followup">
-          <SectionHeader title="État du parcours" buttonLabel="Voir les commandes" onButtonClick={() => navigate("/orders")} />
-          <div className="receptionist-order-steps">
-            <div><span>À encaisser</span><strong>{pending}</strong></div>
-            <div><span>Encaissées / à produire</span><strong>{Number(statuses.ready || 0)}</strong></div>
-            <div><span>Affectées</span><strong>{Number(statuses.assigned || 0)}</strong></div>
-            <div><span>En production</span><strong>{processing}</strong></div>
-            <div><span>Terminées</span><strong>{completed}</strong></div>
-          </div>
-          <p className="receptionist-order-note">Utilisez cette vue pour repérer rapidement les commandes qui attendent un encaissement ou qui nécessitent un suivi auprès de la production.</p>
+        <section className="panel receptionist-order-followup receptionist-route-summary"><SectionHeader title="Parcours des commandes" buttonLabel="Voir les commandes" onButtonClick={() => navigate("/orders")} /><div className="receptionist-order-steps"><button type="button" onClick={() => navigate("/orders?status=pending")}><strong>{countStatus("pending")}</strong><span>À encaisser</span></button><button type="button" onClick={() => navigate("/orders?status=ready")}><strong>{countStatus("ready") + countStatus("assigned")}</strong><span>À produire</span></button><button type="button" onClick={() => navigate("/orders?status=processing")}><strong>{countStatus("processing")}</strong><span>En production</span></button><button type="button" onClick={() => navigate("/orders?status=completed")}><strong>{countStatus("completed")}</strong><span>Prêtes</span></button><button type="button" onClick={() => navigate("/orders?status=delivered")}><strong>{countStatus("delivered")}</strong><span>Livrées</span></button></div></section>
+        <section className="receptionist-client-work-grid"><div className="panel receptionist-relation-panel"><SectionHeader title="Relation client : à traiter" buttonLabel={`${relationOrders.length} action${relationOrders.length > 1 ? "s" : ""}`} />{relationOrders.length ? relationOrders.map(({ order, action }) => { const phone = order.client?.phone; return <div className="receptionist-relation-row" key={order.id}><span className="receptionist-avatar">{orderClientLabel(order).slice(0, 2).toUpperCase()}</span><div><strong>{orderClientLabel(order)}</strong><small>{order.number} · {action === "inform" ? "terminée, à remettre" : action === "due" ? `échéance ${formatDate(order.dueDate)}` : "commande bloquée"}</small></div>{action === "inform" && <button className="secondary-button" type="button" onClick={() => phone ? window.open(`tel:${phone}`, "_self") : navigate("/clients")}>{phone ? "Appeler" : "Ajouter un numéro"}</button>}{action === "inform" && <button className="secondary-button" type="button" onClick={() => openOrder(order)}>Informer</button>}{action !== "inform" && <button className="secondary-button" type="button" onClick={() => openOrder(order)}>Voir la commande</button>}</div>; }) : <p className="empty-state">Aucune action client à traiter.</p>}</div><div className="panel receptionist-recent-clients"><SectionHeader title="Clients récents" buttonLabel="Tous les clients" onButtonClick={() => navigate("/clients")} />{recentClients.length ? recentClients.map((client) => <div className="receptionist-recent-client" key={client.id}><span className="receptionist-avatar">{clientLabel(client).slice(0, 2).toUpperCase()}</span><div><strong>{clientLabel(client)}</strong><small>Client actif · {client.phone || "coordonnées à compléter"}</small></div><button className="secondary-button" type="button" onClick={() => createForClient(client)} aria-label={`Créer une commande pour ${clientLabel(client)}`}>＋</button></div>) : <p className="empty-state">Aucun client récent.</p>}</div></section>
+        <section className="panel receptionist-latest-orders"><SectionHeader title="Dernières commandes" buttonLabel="Voir toutes les commandes" onButtonClick={() => navigate("/orders")} />{latestOrders.length ? latestOrders.map((order) => <button type="button" className="receptionist-latest-order" key={order.id} onClick={() => openOrder(order)}><span><strong>{order.number}</strong><small>{orderClientLabel(order)} · {order.lines?.map((line) => `${line.quantity} × ${line.description}`).join(", ") || "—"}</small></span><span><small>Échéance {order.dueDate ? formatDate(order.dueDate) : "—"}</small><span className={`badge order-status-${order.status}`}>{order.status === "ready" ? "Encaissée" : order.status}</span></span></button>) : <div className="empty-state">Aucune commande récente.</div>}</section>
+      </>}
+    </div>
+  </div>;
+}
+
+function CashierDashboard({ orders, invoices, cashSession, refresh, navigate, isHydrating, loading, currency, onRelease }) {
+  const pendingOrders = orders.filter((order) => order.status === "pending");
+  const readyOrders = orders.filter((order) => order.status === "ready");
+  const paidToday = invoices.filter((invoice) => invoice.status === "paid" && (invoice.currency || "EUR") === currency);
+  const collectedToday = paidToday.reduce((sum, invoice) => sum + Number(invoice.total || 0), 0);
+  const pendingAmount = pendingOrders.filter((order) => (order.currency || currency) === currency).reduce((sum, order) => sum + Number(order.total || 0), 0);
+  const cashBalance = Number(cashSession?.expectedBalances?.[currency] ?? (cashSession?.currency === currency ? cashSession?.expectedBalance : 0) ?? 0);
+  const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+  const movementsToday = (cashSession?.movements || []).filter((movement) => new Date(movement.createdAt) >= todayStart).sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt)).slice(0, 5);
+  const waitingMinutes = (order) => Math.max(0, Math.floor((Date.now() - new Date(order.createdAt || order.issueDate).getTime()) / 60000));
+
+  return <div className="page-shell dashboard-page cashier-dashboard">
+    <header className="hero activity-header">
+      <div><span className="eyebrow">Caisse</span><h1>Tableau de bord caissier</h1><p>Encaissez les commandes et suivez les remises à la production.</p></div>
+      <div className="hero-actions"><button className="secondary-button" type="button" onClick={refresh}>Rafraîchir</button><button className="primary-button" type="button" onClick={() => navigate("/orders?status=pending")}>Encaisser une commande</button></div>
+    </header>
+    <div className="page-scroll">
+      {isHydrating || loading ? <DataLoadingState label="Chargement de la caisse…" className="page-loading-state" /> : <>
+        <section className="cashier-session-banner panel">
+          <div><span className="eyebrow">Session de caisse</span><strong>{cashSession ? "Caisse ouverte" : "Caisse fermée"}</strong><p>{cashSession ? `Session du ${formatDate(cashSession.openedAt)} · ${cashSession.currency || currency} · ${cashSession.operator?.name || "Caissier"}` : "Ouvrez une session avant d’encaisser en espèces."}</p></div>
+          <div className="cashier-session-actions"><button className="secondary-button" type="button" onClick={() => navigate("/cash-register")}>Gérer la caisse</button><button className={cashSession ? "primary-button" : "secondary-button"} type="button" onClick={() => navigate("/orders?status=pending")}>Encaisser une commande</button></div>
         </section>
-        <section className="panel entity-list-panel receptionist-latest-orders">
-          <SectionHeader title="Dernières commandes" buttonLabel="Voir toutes les commandes" onButtonClick={() => navigate("/orders")} />
-          {latestOrders.length ? <Table className="entity-list-table" columns={["Commande", "Client", "Travail demandé", "Statut", "Échéance"]} rows={latestOrders.map((order) => [
-            <div className="table-primary-cell"><strong>{order.number}</strong><small>{formatDate(order.createdAt || order.issueDate)}</small></div>,
-            order.client?.company || order.client?.displayName || order.customerName || order.customerCompany || "Client ponctuel",
-            order.lines?.map((line) => `${line.quantity} × ${line.description}`).join(", ") || "—",
-            <span className={`badge order-status-${order.status}`}>{orderStatusLabels[order.status] || order.status}</span>,
-            order.dueDate ? formatDate(order.dueDate) : "—"
-          ])} /> : <div className="empty-state">Aucune commande récente.</div>}
+        <section className="cashier-summary-grid" aria-label="Indicateurs de caisse">
+          <article className={`panel cashier-summary-card pending ${pendingOrders.length ? "has-work" : "is-empty"}`}><span>À encaisser</span><strong>{pendingOrders.length}</strong><small>{money(pendingAmount, currency)} en attente</small></article>
+          <article className="panel cashier-summary-card received"><span>Encaissé aujourd’hui</span><strong>{money(collectedToday, currency)}</strong><small>{paidToday.length} facture{paidToday.length > 1 ? "s" : ""} payée{paidToday.length > 1 ? "s" : ""}</small></article>
+          <article className="panel cashier-summary-card balance"><span>Solde en caisse</span><strong>{cashSession ? money(cashBalance, currency) : "—"}</strong><small>{cashSession ? "Dernier mouvement" : "Session fermée"}</small></article>
+          <article className="panel cashier-summary-card invoices"><span>Factures à suivre</span><strong>{invoices.filter((invoice) => Number(invoice.balanceDue ?? 0) > 0).length}</strong><small>Solde restant dû</small></article>
         </section>
+        <section className="cashier-work-grid">
+          <div className="panel cashier-queue"><SectionHeader title="À encaisser" buttonLabel="Voir la file" onButtonClick={() => navigate("/orders?status=pending")} /><span className="cashier-section-count">{pendingOrders.length} en attente</span>{pendingOrders.length ? pendingOrders.slice(0, 5).map((order) => <div className="cashier-order-row" key={order.id}><div><strong>{order.number}</strong><small>{order.client?.company || order.client?.displayName || order.customerName || order.customerCompany || "Client ponctuel"} · en attente depuis {waitingMinutes(order)} min</small></div><strong>{money(order.total, order.currency)}</strong><button className="secondary-button" type="button" onClick={() => navigate(`/orders?pay=${encodeURIComponent(order.id)}`)}>Encaisser</button></div>) : <p className="cashier-empty-state">Aucune commande en attente.</p>}</div>
+          <div className="panel cashier-movements"><SectionHeader title="Mouvements du jour" buttonLabel="Journal" onButtonClick={() => navigate("/cash-register")} />{movementsToday.length ? movementsToday.map((movement) => <div className="cashier-movement-row" key={movement.id}><div><strong>{movement.type === "in" ? "Encaissement" : "Sortie"}</strong><small>{movement.description || "Mouvement de caisse"} · {new Date(movement.createdAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</small></div><strong className={movement.type === "in" ? "text-success" : "text-danger"}>{movement.type === "in" ? "+" : "−"}{money(movement.amount, movement.currency)}</strong></div>) : <p className="cashier-empty-state">Aucun mouvement aujourd’hui.</p>}</div>
+        </section>
+        <section className="panel cashier-ready-orders"><SectionHeader title="Prêtes à transmettre à la production" buttonLabel={`${readyOrders.length} commande${readyOrders.length > 1 ? "s" : ""} encaissée${readyOrders.length > 1 ? "s" : ""}`} onButtonClick={() => navigate("/orders?status=ready")} />{readyOrders.length ? readyOrders.map((order) => <div className="cashier-ready-row" key={order.id}><div><strong>{order.number}</strong><small>{order.client?.company || order.client?.displayName || order.customerName || order.customerCompany || "Client ponctuel"} · {formatDate(order.issueDate)}</small></div><strong>{money(order.total, order.currency)}</strong><span className="badge order-status-ready">Prête pour production</span><button className="secondary-button" type="button" onClick={() => onRelease(order.id)}>Transmettre</button></div>) : <p className="cashier-empty-state">Aucune commande encaissée à transmettre.</p>}</section>
       </>}
     </div>
   </div>;
@@ -63,9 +94,9 @@ function ReceptionistDashboard({ orders, refresh, navigate, isHydrating, loading
 
 export function DashboardPage() {
   const navigate = useNavigate();
-  const { token, data, refresh, beginCreateInvoiceWithPreset, workspaceSettings, user, isHydrating } = useWorkspace();
+  const { token, data, refresh, beginCreateInvoiceWithPreset, workspaceSettings, user, isHydrating, notifySuccess, notifyError } = useWorkspace();
   const canManageCash = ["admin", "director", "cashier"].includes(user?.role);
-  const canBePromptedToOpenCash = ["admin", "director", "cashier"].includes(user?.role);
+  const canBePromptedToOpenCash = ["admin", "director"].includes(user?.role);
   const invoices = data.invoices || [];
   const currencies = [...new Set([workspaceSettings.defaultCurrency, "USD", "CDF", ...invoices.map((invoice) => invoice.currency)].filter(Boolean))];
   const [currency, setCurrency] = useState(workspaceSettings.defaultCurrency || currencies[0] || "EUR");
@@ -76,6 +107,9 @@ export function DashboardPage() {
   const [cashSaving, setCashSaving] = useState(false);
   const [receptionOrders, setReceptionOrders] = useState([]);
   const [receptionOrdersLoading, setReceptionOrdersLoading] = useState(false);
+  const [cashierOrders, setCashierOrders] = useState([]);
+  const [cashierOrdersLoading, setCashierOrdersLoading] = useState(false);
+  const [cashierSession, setCashierSession] = useState(null);
   const disbursements = data.cashDisbursements || [];
   const matchingInvoices = invoices.filter((invoice) => (invoice.currency || "EUR") === currency);
   const activityInvoices = data.recentInvoices || [];
@@ -123,6 +157,30 @@ export function DashboardPage() {
     }
   }
   useEffect(() => { loadReceptionOrders(); }, [token, user?.id, user?.role]);
+  async function loadCashierData() {
+    if (user?.role !== "cashier") return;
+    setCashierOrdersLoading(true);
+    try {
+      const [ordersResult, session] = await Promise.all([getOrders(token, { pageSize: 100 }), getActiveCashSession(token)]);
+      setCashierOrders(ordersResult.items || ordersResult || []);
+      setCashierSession(session);
+    } catch {
+      setCashierOrders([]);
+      setCashierSession(null);
+    } finally {
+      setCashierOrdersLoading(false);
+    }
+  }
+  useEffect(() => { loadCashierData(); }, [token, user?.id, user?.role]);
+  async function releaseCashierOrder(orderId) {
+    try {
+      await transitionOrder(token, orderId, "release");
+      notifySuccess("Commande transmise", "La commande est prête à être prise en charge par la production.");
+      await loadCashierData();
+    } catch (error) {
+      notifyError("Transmission impossible", error.message);
+    }
+  }
   useEffect(() => {
     if (!canBePromptedToOpenCash || !user?.id || isHydrating) return undefined;
     let cancelled = false;
@@ -145,7 +203,10 @@ export function DashboardPage() {
     }
   }
   if (user?.role === "receptionist") {
-    return <ReceptionistDashboard orders={receptionOrders} refresh={async () => { await refresh(); await loadReceptionOrders(); }} navigate={navigate} isHydrating={isHydrating} loading={receptionOrdersLoading} />;
+    return <ReceptionistDashboard orders={receptionOrders} clients={data.clients || []} user={user} refresh={async () => { await refresh(); await loadReceptionOrders(); }} navigate={navigate} isHydrating={isHydrating} loading={receptionOrdersLoading} />;
+  }
+  if (user?.role === "cashier") {
+    return <CashierDashboard orders={cashierOrders} invoices={invoices} cashSession={cashierSession} refresh={async () => { await refresh(); await loadCashierData(); }} navigate={navigate} isHydrating={isHydrating} loading={cashierOrdersLoading} currency={workspaceSettings.defaultCurrency || "EUR"} onRelease={releaseCashierOrder} />;
   }
   return (
     <div className="page-shell dashboard-page">

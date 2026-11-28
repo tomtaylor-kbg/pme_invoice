@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useWorkspace } from "../WorkspaceProvider";
 import { OverlayDialog, Table, TableAction } from "../ui";
 import { buildClientsCsv, downloadTextFile, localDateStamp } from "../../utils/formatters";
@@ -17,9 +18,17 @@ export function ClientsPage() {
   const [fullNameDraft, setFullNameDraft] = useState("");
   const [clientAction, setClientAction] = useState(null);
   const [showCompanyContact, setShowCompanyContact] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const isEditing = editor.kind === "client" && Boolean(editor.id);
   const isCompany = forms.client.clientType === "company";
+  useEffect(() => {
+    if (searchParams.get("new") !== "1") return;
+    beginCreateClient();
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("new");
+    setSearchParams(nextParams, { replace: true });
+  }, [searchParams, beginCreateClient, setSearchParams]);
   useEffect(() => {
     if (editor.kind === "client") {
       setFullNameDraft(`${forms.client.firstName || ""}${forms.client.lastName ? ` ${forms.client.lastName}` : ""}`);

@@ -11,7 +11,7 @@ const {
 
 function createCashDisbursementsRouter({ prisma, requireAuth, requireWorkspace }) {
   const router = express.Router();
-  router.use(requireAuth, requireWorkspace, requireRole("admin", "director"));
+  router.use(requireAuth, requireWorkspace, requireRole("admin", "director", "cashier"));
 
   router.get("/", async (req, res, next) => {
     try { res.json(await listCashDisbursements(prisma, req.workspace.id, parsePagination(req.query))); } catch (error) { next(error); }

@@ -530,11 +530,19 @@ async function listInvoicePayments(prisma, invoiceId, workspaceId) {
 async function createInvoicePayment(prisma, invoiceId, data = {}, workspaceId) {
   const invoice = await prisma.invoice.findFirst({
     where: { id: invoiceId, ...(workspaceId ? { workspaceId } : {}) },
-    select: { id: true, number: true, currency: true }
+    select: { id: true, number: true, currency: true, total: true, payments: { select: { amount: true } } }
   });
 
   if (!invoice) {
     return null;
+  }
+
+  const requestedAmount = normalizePaymentAmount(data.amount);
+  const alreadyPaid = (invoice.payments || []).reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+  if (alreadyPaid + requestedAmount > Number(invoice.total || 0) + 0.005) {
+    const error = new Error("Le montant du paiement dépasse le solde restant dû de la facture.");
+    error.code = "PAYMENT_EXCEEDS_BALANCE";
+    throw error;
   }
 
   const payment = await prisma.$transaction(async (tx) => {
@@ -557,7 +565,7 @@ async function createInvoicePayment(prisma, invoiceId, data = {}, workspaceId) {
         workspaceId,
         invoiceId,
         userId: data.userId || null,
-        amount: normalizePaymentAmount(data.amount),
+        amount: requestedAmount,
         method,
         cashSessionId,
         paidAt: data.paidAt ? new Date(data.paidAt) : new Date(),
@@ -588,11 +596,21 @@ async function createInvoicePayment(prisma, invoiceId, data = {}, workspaceId) {
 async function updateInvoicePayment(prisma, id, data = {}, workspaceId) {
   const existing = await prisma.payment.findFirst({
     where: { id, ...(workspaceId ? { workspaceId } : {}) },
-    select: { invoiceId: true, amount: true, method: true, cashSessionId: true, userId: true, invoice: { select: { number: true, currency: true } } }
+    select: { invoiceId: true, amount: true, method: true, cashSessionId: true, userId: true, invoice: { select: { number: true, currency: true, total: true, payments: { select: { amount: true } } } } }
   });
 
   if (!existing) {
     return null;
+  }
+
+  if (data.amount !== undefined) {
+    const requestedAmount = normalizePaymentAmount(data.amount);
+    const alreadyPaidWithoutCurrent = (existing.invoice.payments || []).reduce((sum, payment) => sum + Number(payment.amount || 0), 0) - Number(existing.amount || 0);
+    if (alreadyPaidWithoutCurrent + requestedAmount > Number(existing.invoice.total || 0) + 0.005) {
+      const error = new Error("Le montant du paiement dépasse le solde restant dû de la facture.");
+      error.code = "PAYMENT_EXCEEDS_BALANCE";
+      throw error;
+    }
   }
 
   const payment = await prisma.$transaction(async (tx) => {

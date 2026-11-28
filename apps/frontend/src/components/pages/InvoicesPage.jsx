@@ -57,7 +57,7 @@ export function InvoicesPage() {
     notifyError
   } = useWorkspace();
   const canDeleteRecords = ["admin", "director"].includes(user?.role);
-  const canManageInvoices = ["admin", "director", "receptionist", "cashier"].includes(user?.role);
+  const canManageInvoices = ["admin", "director", "cashier"].includes(user?.role);
   const directorUser = user?.role === "director" ? user : data.users.find((item) => item.role === "director") || null;
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -102,6 +102,8 @@ export function InvoicesPage() {
   const paymentRows = paymentInvoice?.payments || [];
   const paymentRowsTotal = invoicePaymentTotal(paymentRows);
   const paymentBalance = Math.max(0, Number(paymentInvoice?.total || 0) - paymentRowsTotal);
+  const editingPayment = paymentRows.find((payment) => payment.id === editor.id);
+  const paymentMaximum = paymentBalance + Number(editingPayment?.amount || 0);
 
   function requestInvoiceAction(invoice) {
     const protectedInvoice = invoiceSettlementStatus(invoice) === "paid" || ["sent", "overdue"].includes(invoice.status);
@@ -575,6 +577,7 @@ export function InvoicesPage() {
               <input
                 type="number"
                 min="0"
+                max={paymentMaximum}
                 step="0.01"
                 value={forms.payment.amount}
                 onChange={(event) => setForms((current) => ({
@@ -582,6 +585,7 @@ export function InvoicesPage() {
                   payment: { ...current.payment, amount: event.target.value }
                 }))}
               />
+              <small className="field-hint">Reste dû : {money(paymentMaximum, paymentInvoice.currency)}</small>
             </label>
 
             <label className="invoice-form-field">

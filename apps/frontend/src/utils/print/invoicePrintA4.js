@@ -23,14 +23,20 @@ export function buildInvoicePrintHtml({ invoice, client, creator, director, sett
   const taxAmount = isVatActive ? totalHT * (taxRate / 100) : 0;
   const totalTTC = totalHT + taxAmount;
   const directorName = director?.name || (String(creator?.role || "").toLowerCase() === "director" ? creator?.name : "");
-  const roleLabels = { admin: "Administrateur", director: "Directeur", receptionist: "Réceptionniste", accountant: "Comptable", order_manager: "Gestionnaire des commandes", order_operator: "Opérateur de commande" };
-  const editedByName = creator?.name || creator?.email || "Utilisateur";
-  const editedByRole = roleLabels[String(creator?.role || "").toLowerCase()] || "Utilisateur";
-  const clientCandidates = [client?.displayName, [client?.firstName, client?.lastName].filter((value) => value && !["null", "undefined", "ponctuel"].includes(String(value).toLowerCase())).join(" ").trim(), client?.company];
+  const editedByName = creator?.name || creator?.email || "—";
+  const clientCandidates = [
+    client?.displayName,
+    [client?.firstName, client?.lastName].filter((value) => value && !["null", "undefined", "ponctuel"].includes(String(value).toLowerCase())).join(" ").trim(),
+    client?.customerName,
+    client?.company,
+    client?.customerCompany,
+    invoice?.customerName,
+    invoice?.customerCompany
+  ];
   const clientLabel = clientCandidates.find((value) => value && !["null", "undefined", "ponctuel"].includes(String(value).trim().toLowerCase())) || "Client";
-  const clientCompany = client?.company || "";
-  const clientEmail = client?.email || "";
-  const clientPhone = client?.phone || "";
+  const clientCompany = client?.company || client?.customerCompany || invoice?.customerCompany || "";
+  const clientEmail = client?.email || client?.customerEmail || invoice?.customerEmail || "";
+  const clientPhone = client?.phone || client?.customerPhone || invoice?.customerPhone || "";
   const companyName = settings.companyName || "Mon entreprise";
   const companyAcronym = settings.companyAcronym || companyName;
   const logoDataUrl = String(settings.logoDataUrl || "");
@@ -321,7 +327,7 @@ export function buildInvoicePrintHtml({ invoice, client, creator, director, sett
                 <div><span>Devise</span><strong>${escapeHtml(currency)}</strong></div>
                 ${Number(settings.vatRate) > 0 ? `<div><span>TVA par défaut</span><strong>${escapeHtml(settings.vatRate)}%</strong></div>` : ""}
               `}
-              <div><span>Éditée par</span><strong>${escapeHtml(editedByName)} - ${escapeHtml(editedByRole)}</strong></div>
+              <div><span>Éditée par</span><strong>${escapeHtml(editedByName)}</strong></div>
             </div>
           </div>
         </div>
