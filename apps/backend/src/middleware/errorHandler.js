@@ -1,5 +1,5 @@
 function errorHandler(error, _req, res, _next) {
-  if (error?.code === "CASH_SESSION_CLOSED" || error?.code === "CASH_SESSION_REQUIRED" || error?.code === "CASH_MOVEMENT_LINKED" || error?.code === "CASH_INSUFFICIENT_FUNDS") {
+  if (["CASH_SESSION_CLOSED", "CASH_SESSION_REQUIRED", "CASH_MOVEMENT_LINKED", "CASH_INSUFFICIENT_FUNDS", "ORDER_ALREADY_PAID", "ORDER_NOT_PAYABLE", "ORDER_AMOUNT_MISMATCH", "ORDER_ACTION_FORBIDDEN", "ORDER_INVALID_TRANSITION", "ORDER_OPERATOR_REQUIRED", "ORDER_BLOCK_REASON_REQUIRED"].includes(error?.code)) {
     return res.status(409).json({ message: error.message });
   }
   console.error(error);

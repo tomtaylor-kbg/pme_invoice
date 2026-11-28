@@ -463,7 +463,7 @@ export function WorkspaceProvider({ children }) {
         getClients(currentToken),
         getWorkspaceSettings(currentToken).catch(() => null)
       ]);
-      const invoices = ["admin", "director", "receptionist"].includes(me?.role) ? await getInvoices(currentToken) : [];
+      const invoices = ["admin", "director", "receptionist", "cashier"].includes(me?.role) ? await getInvoices(currentToken) : [];
       const users = ["admin", "director"].includes(me?.role) ? await getUsers(currentToken) : [];
       const serverSettings = normalizeWorkspaceSettings(workspaceSettingsPayload?.settings || workspaceSettingsPayload || defaultWorkspaceSettings());
       const legacySettings = legacyWorkspaceSettingsRef.current;

@@ -3,18 +3,69 @@ import { useNavigate } from "react-router-dom";
 import { useWorkspace } from "../WorkspaceProvider";
 import { DataLoadingState, OverlayActionButton, OverlayDialog, OverlaySaveIcon, SectionHeader, Table } from "../ui";
 import { buildMonthlyRevenueSeries, formatDate, money } from "../../utils/formatters";
-import { getActiveCashSession, openCashSession } from "../../api";
+import { getActiveCashSession, getOrders, openCashSession } from "../../api";
 
 function clientName(invoice) {
   const client = invoice.client || {};
   return client.company || [client.firstName, client.lastName].filter(Boolean).join(" ") || "Client";
 }
 
+function ReceptionistDashboard({ orders, refresh, navigate, isHydrating, loading }) {
+  const statuses = orders.reduce((result, order) => ({ ...result, [order.status]: Number(result[order.status] || 0) + 1 }), {});
+  const latestOrders = [...orders].sort((left, right) => new Date(right.createdAt || right.issueDate) - new Date(left.createdAt || left.issueDate)).slice(0, 6);
+  const orderStatusLabels = { pending: "À encaisser", ready: "Encaissée", assigned: "Affectée", processing: "En production", blocked: "Bloquée", completed: "Terminée", delivered: "Livrée", cancelled: "Annulée" };
+  const total = Object.entries(statuses).filter(([status]) => status !== "cancelled").reduce((sum, [, count]) => sum + Number(count || 0), 0);
+  const pending = Number(statuses.pending || 0);
+  const active = ["ready", "assigned", "processing", "blocked"].reduce((sum, status) => sum + Number(statuses[status] || 0), 0);
+  const processing = Number(statuses.processing || 0) + Number(statuses.blocked || 0);
+  const completed = Number(statuses.completed || 0);
+  const delivered = Number(statuses.delivered || 0);
+
+  return <div className="page-shell dashboard-page receptionist-dashboard">
+    <header className="hero activity-header">
+      <div><span className="eyebrow">Réception</span><h1>Suivi des commandes</h1><p>Vue globale de l’activité et de l’avancement des travaux.</p></div>
+      <div className="hero-actions"><button className="secondary-button" type="button" onClick={refresh}>Rafraîchir</button><button className="primary-button" type="button" onClick={() => navigate("/orders?new=1")}>Nouvelle commande</button></div>
+    </header>
+    <div className="page-scroll">
+      {isHydrating || loading ? <DataLoadingState label="Chargement du suivi des commandes…" className="page-loading-state" /> : <>
+        <section className="receptionist-order-summary" aria-label="Indicateurs des commandes">
+          <article className="panel receptionist-order-card"><span>Total commandes</span><strong>{total}</strong><small>Toutes les commandes actives</small></article>
+          <article className="panel receptionist-order-card pending"><span>À encaisser</span><strong>{pending}</strong><small>En attente de paiement</small></article>
+          <article className="panel receptionist-order-card processing"><span>En cours</span><strong>{processing}</strong><small>En production ou bloquées</small></article>
+          <article className="panel receptionist-order-card completed"><span>Terminées</span><strong>{completed}</strong><small>Prêtes pour livraison</small></article>
+          <article className="panel receptionist-order-card delivered"><span>Livrées</span><strong>{delivered}</strong><small>Commandes clôturées</small></article>
+        </section>
+        <section className="panel receptionist-order-followup">
+          <SectionHeader title="État du parcours" buttonLabel="Voir les commandes" onButtonClick={() => navigate("/orders")} />
+          <div className="receptionist-order-steps">
+            <div><span>À encaisser</span><strong>{pending}</strong></div>
+            <div><span>Encaissées / à produire</span><strong>{Number(statuses.ready || 0)}</strong></div>
+            <div><span>Affectées</span><strong>{Number(statuses.assigned || 0)}</strong></div>
+            <div><span>En production</span><strong>{processing}</strong></div>
+            <div><span>Terminées</span><strong>{completed}</strong></div>
+          </div>
+          <p className="receptionist-order-note">Utilisez cette vue pour repérer rapidement les commandes qui attendent un encaissement ou qui nécessitent un suivi auprès de la production.</p>
+        </section>
+        <section className="panel entity-list-panel receptionist-latest-orders">
+          <SectionHeader title="Dernières commandes" buttonLabel="Voir toutes les commandes" onButtonClick={() => navigate("/orders")} />
+          {latestOrders.length ? <Table className="entity-list-table" columns={["Commande", "Client", "Travail demandé", "Statut", "Échéance"]} rows={latestOrders.map((order) => [
+            <div className="table-primary-cell"><strong>{order.number}</strong><small>{formatDate(order.createdAt || order.issueDate)}</small></div>,
+            order.client?.company || order.client?.displayName || order.customerName || order.customerCompany || "Client ponctuel",
+            order.lines?.map((line) => `${line.quantity} × ${line.description}`).join(", ") || "—",
+            <span className={`badge order-status-${order.status}`}>{orderStatusLabels[order.status] || order.status}</span>,
+            order.dueDate ? formatDate(order.dueDate) : "—"
+          ])} /> : <div className="empty-state">Aucune commande récente.</div>}
+        </section>
+      </>}
+    </div>
+  </div>;
+}
+
 export function DashboardPage() {
   const navigate = useNavigate();
   const { token, data, refresh, beginCreateInvoiceWithPreset, workspaceSettings, user, isHydrating } = useWorkspace();
-  const canManageCash = ["admin", "director", "receptionist"].includes(user?.role);
-  const canBePromptedToOpenCash = ["admin", "receptionist"].includes(user?.role);
+  const canManageCash = ["admin", "director", "cashier"].includes(user?.role);
+  const canBePromptedToOpenCash = ["admin", "director", "cashier"].includes(user?.role);
   const invoices = data.invoices || [];
   const currencies = [...new Set([workspaceSettings.defaultCurrency, "USD", "CDF", ...invoices.map((invoice) => invoice.currency)].filter(Boolean))];
   const [currency, setCurrency] = useState(workspaceSettings.defaultCurrency || currencies[0] || "EUR");
@@ -23,6 +74,8 @@ export function DashboardPage() {
   const [cashOpening, setCashOpening] = useState("");
   const [cashCurrency, setCashCurrency] = useState(workspaceSettings.defaultCurrency || "EUR");
   const [cashSaving, setCashSaving] = useState(false);
+  const [receptionOrders, setReceptionOrders] = useState([]);
+  const [receptionOrdersLoading, setReceptionOrdersLoading] = useState(false);
   const disbursements = data.cashDisbursements || [];
   const matchingInvoices = invoices.filter((invoice) => (invoice.currency || "EUR") === currency);
   const activityInvoices = data.recentInvoices || [];
@@ -57,6 +110,19 @@ export function DashboardPage() {
   const dailyNetAmount = dailyReceivedAmount - disbursedAmount;
   const otherDailyReceivedAmount = Number(data.metrics?.dailyCollectedAmounts?.[otherCurrency] || 0);
   const otherDailyNetAmount = otherDailyReceivedAmount - otherDisbursedAmount;
+  async function loadReceptionOrders() {
+    if (user?.role !== "receptionist") return;
+    setReceptionOrdersLoading(true);
+    try {
+      const result = await getOrders(token, { pageSize: 100 });
+      setReceptionOrders(result.items || result || []);
+    } catch {
+      setReceptionOrders([]);
+    } finally {
+      setReceptionOrdersLoading(false);
+    }
+  }
+  useEffect(() => { loadReceptionOrders(); }, [token, user?.id, user?.role]);
   useEffect(() => {
     if (!canBePromptedToOpenCash || !user?.id || isHydrating) return undefined;
     let cancelled = false;
@@ -77,6 +143,9 @@ export function DashboardPage() {
     } finally {
       setCashSaving(false);
     }
+  }
+  if (user?.role === "receptionist") {
+    return <ReceptionistDashboard orders={receptionOrders} refresh={async () => { await refresh(); await loadReceptionOrders(); }} navigate={navigate} isHydrating={isHydrating} loading={receptionOrdersLoading} />;
   }
   return (
     <div className="page-shell dashboard-page">

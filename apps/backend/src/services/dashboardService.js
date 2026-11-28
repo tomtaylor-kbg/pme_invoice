@@ -14,7 +14,7 @@ async function getDashboardData(prisma, user, workspaceId) {
   nextDay.setUTCDate(nextDay.getUTCDate() + 1);
   const paymentModel = prisma.payment;
   const canViewAllDisbursements = ["admin", "director", "receptionist"].includes(user?.role);
-  const [users, clients, invoices, paidInvoices, overdueInvoices, totalAmount, payments, collectedAmount, dailyCollectedAmounts, recentInvoices, outstandingInvoices, cashDisbursements, dailyCash] = await Promise.all([
+  const [users, clients, invoices, paidInvoices, overdueInvoices, totalAmount, payments, collectedAmount, dailyCollectedAmounts, recentInvoices, outstandingInvoices, cashDisbursements, dailyCash, orderStatusGroups] = await Promise.all([
     prisma.user.count({ where: { memberships: { some: { workspaceId, status: "active" } } } }),
     prisma.client.count({ where: { workspaceId } }),
     prisma.invoice.count({ where: { workspaceId } }),
@@ -31,7 +31,10 @@ async function getDashboardData(prisma, user, workspaceId) {
       orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }],
       select: { id: true, number: true, amount: true, currency: true, beneficiary: true, reason: true, paidAt: true, createdAt: true }
     }),
-    getDailyReport(prisma, user, now, workspaceId)
+    getDailyReport(prisma, user, now, workspaceId),
+    prisma.order?.groupBy
+      ? prisma.order.groupBy({ where: { workspaceId }, by: ["status"], _count: { _all: true } })
+      : Promise.resolve([])
   ]);
 
   const cashBalance = { CDF: 0, USD: 0, ...(dailyCash.totals || {}) };
@@ -46,7 +49,7 @@ async function getDashboardData(prisma, user, workspaceId) {
   });
 
   return {
-    metrics: { users, clients, invoices, payments, paidInvoices, overdueInvoices, turnover: Number(totalAmount._sum.total || 0), collectedAmount: Number(collectedAmount._sum.amount || 0), dailyCollectedAmounts, cashBalance },
+    metrics: { users, clients, invoices, payments, paidInvoices, overdueInvoices, turnover: Number(totalAmount._sum.total || 0), collectedAmount: Number(collectedAmount._sum.amount || 0), dailyCollectedAmounts, cashBalance, orderStatuses: orderStatusGroups.reduce((result, item) => ({ ...result, [item.status]: item._count._all }), {}) },
     recentInvoices,
     outstandingInvoices,
     cashDisbursements: cashDisbursements.map(serializeCashDisbursement),

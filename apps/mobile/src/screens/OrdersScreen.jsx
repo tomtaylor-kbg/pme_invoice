@@ -4,7 +4,7 @@ import { listItems, request, formatAmount } from "../api";
 import { ListRow, Loading, SectionTitle } from "../components/Common";
 import { useThemeStyles } from "../styles";
 
-const statusLabels = { pending: "En attente", assigned: "Assignée", processing: "En cours", blocked: "Bloquée", completed: "Terminée", validated: "Validée", delivered: "Livrée", invoiced: "Facturée" };
+const statusLabels = { pending: "En attente d’encaissement", ready: "Prête pour production", assigned: "Assignée", processing: "En cours", blocked: "Bloquée", completed: "Terminée", validated: "Validée", delivered: "Livrée", invoiced: "Facturée" };
 
 export function OrdersScreen({ apiUrl, token, onOrderPress }) {
   const styles = useThemeStyles();

@@ -30,6 +30,10 @@ model User {
   orders             Order[]
   managedOrders      Order[]                @relation("OrderManager")
   assignedOrders     Order[]                @relation("OrderOperator")
+  paidOrders         Order[]                @relation("OrderPaidBy")
+  releasedOrders     Order[]                @relation("OrderReleasedBy")
+  completedOrders    Order[]                @relation("OrderCompletedBy")
+  deliveredOrders    Order[]                @relation("OrderDeliveredBy")
   orderEvents        OrderEvent[]
   auditLogs          AuditLog[]             @relation("AuditLogActor")
   sessions           Session[]
@@ -346,6 +350,7 @@ model Order {
   userId           String?
   managerId        String?
   status           String         @default("pending")
+  paymentStatus    String         @default("unpaid")
   priority         String         @default("normal")
   operatorId       String?
   proformaId       String?
@@ -355,6 +360,14 @@ model Order {
   currency         String         @default("EUR")
   notes            String?
   blockedReason    String?
+  paidAt           DateTime?
+  paidById         String?
+  releasedAt       DateTime?
+  releasedById     String?
+  completedAt      DateTime?
+  completedById    String?
+  deliveredAt      DateTime?
+  deliveredById    String?
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
   client           Client?        @relation(fields: [clientId], references: [id], onDelete: SetNull)
@@ -363,6 +376,10 @@ model Order {
   lines            OrderLine[]
   deliveryNotes    DeliveryNote[]
   operator         User?          @relation("OrderOperator", fields: [operatorId], references: [id], onDelete: SetNull)
+  paidBy           User?          @relation("OrderPaidBy", fields: [paidById], references: [id], onDelete: SetNull)
+  releasedBy       User?          @relation("OrderReleasedBy", fields: [releasedById], references: [id], onDelete: SetNull)
+  completedBy      User?          @relation("OrderCompletedBy", fields: [completedById], references: [id], onDelete: SetNull)
+  deliveredBy      User?          @relation("OrderDeliveredBy", fields: [deliveredById], references: [id], onDelete: SetNull)
   proforma         Proforma?      @relation(fields: [proformaId], references: [id], onDelete: SetNull)
   convertedInvoice Invoice?       @relation("OrderInvoice")
   events           OrderEvent[]
@@ -373,6 +390,7 @@ model Order {
   @@index([managerId])
   @@index([workspaceId, createdAt])
   @@index([workspaceId, status])
+  @@index([workspaceId, paymentStatus])
   @@unique([workspaceId, number])
 }
 

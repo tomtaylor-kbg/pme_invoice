@@ -170,6 +170,8 @@ export function getOrder(token, id) { return request(`/api/orders/${id}`, { toke
 export function createOrder(token, data) { return request("/api/orders", { token, method: "POST", body: data }); }
 export function updateOrder(token, id, data) { return request(`/api/orders/${id}`, { token, method: "PATCH", body: data }); }
 export function convertOrderToInvoice(token, id) { return request(`/api/orders/${id}/convert-to-invoice`, { token, method: "POST" }); }
+export function payOrder(token, id, data) { return request(`/api/orders/${id}/pay`, { token, method: "POST", body: data }); }
+export function transitionOrder(token, id, action, data = {}) { return request(`/api/orders/${id}/${action}`, { token, method: "POST", body: data }); }
 export function getOrderOperators(token) { return request("/api/orders/operators", { token }); }
 
 export function getActiveCashSession(token) { return request("/api/cash-register/active", { token }); }

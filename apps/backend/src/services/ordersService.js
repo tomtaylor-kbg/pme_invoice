@@ -1,7 +1,7 @@
 const { Prisma } = require("@prisma/client");
 const { paginateResult } = require("../utils/pagination");
 
-const ORDER_STATUSES = new Set(["pending", "assigned", "processing", "blocked", "completed", "validated", "delivered", "invoiced", "cancelled"]);
+const ORDER_STATUSES = new Set(["pending", "ready", "assigned", "processing", "blocked", "completed", "validated", "delivered", "invoiced", "cancelled"]);
 const ORDER_CURRENCIES = new Set(["EUR", "USD", "CDF"]);
 const MANAGER_ROLES = new Set(["admin", "director", "receptionist", "order_manager"]);
 const OPERATOR_TRANSITIONS = {
@@ -103,7 +103,7 @@ function orderInclude() {
 
 function orderListSelect() {
   return {
-    id: true, number: true, clientId: true, customerName: true, customerCompany: true, customerEmail: true, customerPhone: true, customerAddress: true, status: true, priority: true, issueDate: true, dueDate: true,
+    id: true, number: true, clientId: true, customerName: true, customerCompany: true, customerEmail: true, customerPhone: true, customerAddress: true, status: true, paymentStatus: true, paidAt: true, releasedAt: true, completedAt: true, deliveredAt: true, priority: true, issueDate: true, dueDate: true,
     total: true, currency: true, notes: true, blockedReason: true, createdAt: true, updatedAt: true,
     client: { select: { id: true, firstName: true, lastName: true, company: true } },
     operator: { select: { id: true, name: true, email: true } }, manager: { select: { id: true, name: true, email: true } },
@@ -172,7 +172,7 @@ async function createOrder(prisma, data, userOrId) {
       },
       include: orderInclude()
     });
-    const roleLabels = { admin: "Administrateur", director: "Directeur", receptionist: "Réceptionniste", accountant: "Comptable", order_manager: "Gestionnaire des commandes", order_operator: "Opérateur de commande" };
+    const roleLabels = { admin: "Administrateur", director: "Directeur", receptionist: "Réceptionniste", accountant: "Comptable", cashier: "Caissier", order_manager: "Gestionnaire des commandes", order_operator: "Opérateur de commande" };
     const creatorName = created.creator?.name || created.creator?.email || "Utilisateur";
     const creatorRole = roleLabels[created.creator?.role] || "Utilisateur";
     await tx.orderEvent.create({ data: { orderId: created.id, userId: userId || null, action: "created", toStatus: created.status, note: `Créée par ${creatorRole} - ${creatorName}` } });
@@ -193,6 +193,10 @@ async function updateOrder(prisma, id, data, user) {
   if (user?.workspaceId && data.proformaId) {
     const proforma = await prisma.proforma.findFirst({ where: { id: data.proformaId, workspaceId: user.workspaceId }, select: { id: true } });
     if (!proforma) throw new Error("La pro forma sélectionnée n’appartient pas à ce Bureau.");
+  }
+  if (user?.workspaceId && data.operatorId) {
+    const operator = await prisma.user.findFirst({ where: { id: data.operatorId, memberships: { some: { workspaceId: user.workspaceId, status: "active", role: "order_operator" } } }, select: { id: true } });
+    if (!operator) throw new Error("L’opérateur sélectionné n’appartient pas à ce Bureau.");
   }
   const requestedStatus = data.status;
   const isOperator = user?.role === "order_operator";
@@ -236,6 +240,63 @@ async function updateOrder(prisma, id, data, user) {
   return serializeOrder(updated, { hideAmount: ["order_operator", "order_manager"].includes(user?.role) });
 }
 
+const ORDER_ACTIONS = {
+  release: { from: "ready", to: "assigned", roles: ["admin", "director", "cashier"], action: "released" },
+  start: { from: "assigned", to: "processing", roles: ["admin", "director", "order_manager", "order_operator"], action: "started" },
+  block: { from: "processing", to: "blocked", roles: ["admin", "director", "order_manager", "order_operator"], action: "blocked" },
+  resume: { from: "blocked", to: "processing", roles: ["admin", "director", "order_manager", "order_operator"], action: "resumed" },
+  complete: { from: "processing", to: "completed", roles: ["admin", "director", "order_manager", "order_operator"], action: "completed" },
+  deliver: { from: "completed", to: "delivered", roles: ["admin", "director", "receptionist", "order_manager"], action: "delivered" },
+  cancel: { from: ["pending", "ready", "assigned", "processing", "blocked"], to: "cancelled", roles: ["admin", "director", "order_manager"], action: "cancelled" }
+};
+
+async function transitionOrder(prisma, id, actionName, data = {}, user) {
+  const action = ORDER_ACTIONS[actionName];
+  if (!action) throw new Error("Action de commande inconnue.");
+  if (!action.roles.includes(user?.role)) {
+    const error = new Error("Vous n’avez pas l’autorisation d’effectuer cette action.");
+    error.code = "ORDER_ACTION_FORBIDDEN";
+    throw error;
+  }
+  const existing = user?.workspaceId
+    ? await prisma.order.findFirst({ where: { id, workspaceId: user.workspaceId }, include: { lines: true, client: true } })
+    : await prisma.order.findUnique({ where: { id }, include: { lines: true, client: true } });
+  if (!existing) return null;
+  const allowedFrom = Array.isArray(action.from) ? action.from : [action.from];
+  if (!allowedFrom.includes(existing.status)) {
+    const error = new Error(`Action impossible pour une commande ${existing.status}.`);
+    error.code = "ORDER_INVALID_TRANSITION";
+    throw error;
+  }
+  if (["start", "block", "resume", "complete"].includes(actionName) && user?.role === "order_operator" && existing.operatorId !== user.id) {
+    const error = new Error("Cette commande ne vous est pas affectée.");
+    error.code = "ORDER_ACTION_FORBIDDEN";
+    throw error;
+  }
+  if (actionName === "release" && !existing.operatorId) {
+    const error = new Error("Affectez un opérateur avant de remettre la commande à la production.");
+    error.code = "ORDER_OPERATOR_REQUIRED";
+    throw error;
+  }
+  if (actionName === "block" && !String(data.blockedReason || "").trim()) {
+    const error = new Error("Un motif est obligatoire pour bloquer une commande.");
+    error.code = "ORDER_BLOCK_REASON_REQUIRED";
+    throw error;
+  }
+  const timestamp = new Date();
+  const updateData = { status: action.to };
+  if (actionName === "block") updateData.blockedReason = String(data.blockedReason).trim();
+  if (actionName === "resume") updateData.blockedReason = null;
+  if (actionName === "release") { updateData.releasedAt = timestamp; updateData.releasedById = user?.id || null; }
+  if (actionName === "complete") { updateData.completedAt = timestamp; updateData.completedById = user?.id || null; }
+  if (actionName === "deliver") { updateData.deliveredAt = timestamp; updateData.deliveredById = user?.id || null; }
+  const updated = await prisma.$transaction(async (tx) => {
+    await tx.orderEvent.create({ data: { orderId: id, userId: user?.id || null, action: action.action, fromStatus: existing.status, toStatus: action.to, note: data.blockedReason ? String(data.blockedReason).trim() : null } });
+    return tx.order.update({ where: { id }, data: updateData, include: orderInclude() });
+  }, TRANSACTION_OPTIONS);
+  return serializeOrder(updated, { hideAmount: ["order_operator", "order_manager"].includes(user?.role) });
+}
+
 async function convertOrderToInvoice(prisma, id, userId, workspaceId) {
   const order = await prisma.order.findFirst({ where: { id, ...(workspaceId ? { workspaceId } : {}) }, include: { lines: true, convertedInvoice: true, client: true } });
   if (!order) return null;
@@ -274,4 +335,4 @@ async function convertOrderToInvoice(prisma, id, userId, workspaceId) {
   return invoice;
 }
 
-module.exports = { listOrders, getOrder, createOrder, updateOrder, convertOrderToInvoice };
+module.exports = { listOrders, getOrder, createOrder, updateOrder, transitionOrder, convertOrderToInvoice, serializeOrder };

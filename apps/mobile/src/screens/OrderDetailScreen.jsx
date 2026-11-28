@@ -5,7 +5,7 @@ import { formatAmount, request } from "../api";
 import { Loading } from "../components/Common";
 import { useThemeStyles } from "../styles";
 
-const statusLabels = { pending: "En attente", assigned: "Assignée", processing: "En cours", blocked: "Bloquée", completed: "Terminée", validated: "Validée", delivered: "Livrée", invoiced: "Facturée" };
+const statusLabels = { pending: "En attente d’encaissement", ready: "Prête pour production", assigned: "Assignée", processing: "En cours", blocked: "Bloquée", completed: "Terminée", validated: "Validée", delivered: "Livrée", invoiced: "Facturée" };
 const progress = [["pending", "En attente"], ["assigned", "Assignée"], ["processing", "En cours"], ["completed", "Terminée"], ["invoiced", "Facturée"]];
 
 function formatDate(value) { if (!value) return "—"; return new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" }).format(new Date(value)); }
