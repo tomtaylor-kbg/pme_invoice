@@ -8,6 +8,7 @@ const statusLabels = { active: "Actif", inactive: "Inactif" };
 export function UsersPage() {
   const { data, forms, setForms, editor, beginCreateUser, beginEditUser, saveUser, removeUser, loading, closeEditor, workspaces, createWorkspace } = useWorkspace();
   const [bureauOpen, setBureauOpen] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [bureauForm, setBureauForm] = useState({ name: "", code: "", type: "branch" });
 
   const isEditing = editor.kind === "user" && Boolean(editor.id);
@@ -88,23 +89,17 @@ export function UsersPage() {
         open={editor.kind === "user"}
         title={isEditing ? "Modifier utilisateur" : "Créer utilisateur"}
         onClose={closeEditor}
-        topbarActions={
-          <OverlayActionButton
-            icon={<OverlaySaveIcon />}
-            className="primary-button overlay-save-button"
-            type="submit"
-            form="user-form"
-            disabled={loading}
-          >
-            {isEditing ? "Enregistrer" : "Créer utilisateur"}
-          </OverlayActionButton>
-        }
+        topbarActions={null}
         >
-        <form id="user-form" className="stack-form" onSubmit={(event) => { event.preventDefault(); saveUser(); }}>
-          <label>
+        <form id="user-form" className="stack-form user-form-grid" onSubmit={(event) => { event.preventDefault(); saveUser(); }}>
+          <label className="user-form-field">
             Nom d’utilisateur (identifiant de connexion)
             <input
-              autoComplete="username"
+              name="account-identifier"
+              autoComplete="off"
+              data-1p-ignore="true"
+              data-lpignore="true"
+              data-bwignore="true"
               value={forms.user.username}
               onChange={(event) => setForms((current) => ({
                 ...current,
@@ -112,9 +107,11 @@ export function UsersPage() {
               }))}
             />
           </label>
-          <label>
+          <label className="user-form-field">
             Nom et prénom
             <input
+              name="new-user-name"
+              autoComplete="off"
               value={forms.user.name}
               onChange={(event) => setForms((current) => ({
                 ...current,
@@ -122,10 +119,12 @@ export function UsersPage() {
               }))}
             />
           </label>
-          <label>
+          <label className="user-form-field">
             Email <span className="field-hint">facultatif</span>
             <input
+              name="new-user-email"
               type="email"
+              autoComplete="off"
               value={forms.user.email}
               onChange={(event) => setForms((current) => ({
                 ...current,
@@ -133,7 +132,7 @@ export function UsersPage() {
               }))}
             />
           </label>
-          <label>
+          <label className="user-form-field">
             Rôle
             <select
               value={forms.user.role}
@@ -151,7 +150,7 @@ export function UsersPage() {
               <option value="cashier">Caissier</option>
             </select>
           </label>
-          <label>
+          <label className="user-form-field user-form-span-2">
             Bureaux attribués
             <div className="workspace-assignment-list">
               {workspaces.map((workspace) => <label className="workspace-assignment" key={workspace.id}>
@@ -172,7 +171,7 @@ export function UsersPage() {
               </label>)}
             </div>
           </label>
-          <label>
+          <label className="user-form-field">
             Statut
             <select
               value={forms.user.status}
@@ -185,18 +184,23 @@ export function UsersPage() {
               <option value="inactive">Inactif</option>
             </select>
           </label>
-          <label>
+          <label className="user-form-field">
             Mot de passe
-            <input
-              type="password"
-              autoComplete={isEditing ? "new-password" : "new-password"}
-              value={forms.user.passwordHash}
-              onChange={(event) => setForms((current) => ({
-                ...current,
-                user: { ...current.user, passwordHash: event.target.value }
-              }))}
-            />
+            <div className="user-password-field">
+              <input
+                name="new-user-password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                value={forms.user.passwordHash}
+                onChange={(event) => setForms((current) => ({
+                  ...current,
+                  user: { ...current.user, passwordHash: event.target.value }
+                }))}
+              />
+              <button type="button" className="user-password-toggle" onClick={() => setShowPassword((current) => !current)} aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"} aria-pressed={showPassword}>{showPassword ? "Masquer" : "Afficher"}</button>
+            </div>
           </label>
+          <div className="user-form-actions user-form-span-2"><button type="button" className="secondary-button" onClick={closeEditor}>Annuler</button><button type="submit" className="primary-button" disabled={loading}><OverlaySaveIcon />{loading ? "Enregistrement…" : isEditing ? "Enregistrer" : "Créer utilisateur"}</button></div>
         </form>
       </OverlayDialog>
     </div>

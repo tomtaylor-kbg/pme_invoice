@@ -1151,30 +1151,122 @@ button:disabled {
 
 .workspace-assignment-list {
   display: grid;
-  gap: 8px;
+  gap: 6px;
   margin-top: 8px;
-  padding: 10px;
+  padding: 8px;
   border: 1px solid var(--border);
   border-radius: var(--control-radius);
-  background: var(--soft);
+  background: var(--panel-strong);
 }
 
 .workspace-assignment {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
   color: var(--text);
   font-weight: 500;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease;
+}
+
+.workspace-assignment:hover {
+  border-color: var(--border);
+  background: var(--soft);
 }
 
 .workspace-assignment input {
+  flex: 0 0 16px;
   width: 16px;
+  height: 16px;
   min-height: 16px;
+  margin: 0;
   accent-color: var(--accent-color);
+}
+
+.workspace-assignment span {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
 }
 
 .workspace-assignment small {
   color: var(--muted);
+  font-size: .78rem;
+  font-weight: 600;
+  letter-spacing: .03em;
+}
+
+.user-form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+
+.user-form-field,
+.user-form-span-2 {
+  min-width: 0;
+}
+
+.user-form-span-2 {
+  grid-column: 1 / -1;
+}
+
+.user-password-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.user-password-field input {
+  width: 100%;
+  padding-right: 82px;
+}
+
+.user-password-toggle {
+  position: absolute;
+  right: 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  color: var(--accent-color);
+  background: transparent;
+  font: inherit;
+  font-size: .78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.user-password-toggle:hover,
+.user-password-toggle:focus-visible {
+  background: var(--accent-soft);
+}
+
+.user-form-actions {
+  position: sticky;
+  bottom: -22px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 14px 0 22px;
+  border-top: 1px solid var(--border);
+  background: var(--overlay-panel);
+}
+
+.user-form-actions .primary-button,
+.user-form-actions .secondary-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.user-form-actions svg {
+  width: 15px;
+  height: 15px;
 }
 
 .topbar-action {
@@ -6905,6 +6997,16 @@ tbody tr:hover {
     min-height: 0;
     height: 100%;
     padding: 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .user-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .user-form-span-2 {
+    grid-column: auto;
   }
 }
 
