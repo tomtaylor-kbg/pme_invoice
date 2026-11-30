@@ -1,7 +1,7 @@
 {
   "version": 2,
   "installCommand": "npm install --include=dev",
-  "buildCommand": "npm run db:generate --workspace @facturation/backend && npm run build --workspace @facturation/frontend",
+  "buildCommand": "npm run db:migrate --workspace @facturation/backend && npm run db:generate --workspace @facturation/backend && npm run build --workspace @facturation/frontend",
   "outputDirectory": "apps/frontend/dist",
   "rewrites": [
     { "source": "/api/:path*", "destination": "/api" },
