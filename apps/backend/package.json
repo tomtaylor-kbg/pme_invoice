@@ -11,6 +11,7 @@
     "lint": "node --check src/server.js",
     "test": "node --test src/services/*.test.js src/utils/*.test.js",
     "db:generate": "prisma generate",
+    "db:migrate:recover": "prisma migrate resolve --rolled-back 20261130200000_global_invoice_number || true",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "node prisma/seed.js",
     "db:seed:demo": "node prisma/seed.js --demo"
