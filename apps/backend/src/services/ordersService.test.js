@@ -48,6 +48,23 @@ test("listOrders ne retourne à l'opérateur que ses commandes affectées", asyn
   assert.equal(orders[0].lines[0].unitPrice, undefined);
 });
 
+test("la vue du jour limite les commandes aux tâches opérationnelles du jour", async () => {
+  let where;
+  const prisma = {
+    order: {
+      findMany: async (args) => { where = args.where; return []; }
+    }
+  };
+
+  await listOrders(prisma, { role: "order_manager", workspaceId: "bureau-a" }, null, { view: "today", date: "2026-09-30" });
+
+  assert.deepEqual(where.status, { in: ["pending", "ready", "assigned", "processing", "blocked", "completed"] });
+  assert.deepEqual(where.OR, [
+    { dueDate: { gte: new Date("2026-09-30T00:00:00.000Z"), lt: new Date("2026-10-01T00:00:00.000Z") } },
+    { dueDate: null, issueDate: { gte: new Date("2026-09-30T00:00:00.000Z"), lt: new Date("2026-10-01T00:00:00.000Z") } }
+  ]);
+});
+
 test("un opérateur peut démarrer une commande qui lui est affectée", async () => {
   const existing = orderFixture();
   const updated = orderFixture({ status: "processing" });

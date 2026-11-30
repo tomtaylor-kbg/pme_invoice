@@ -146,16 +146,19 @@ export function escapeHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
-export function buildInvoiceNumber(prefix, issueDate, sequence) {
-  const year = issueDate ? issueDate.slice(0, 4) : String(new Date().getFullYear());
-  const cleanPrefix = String(prefix || "FAC").trim().toUpperCase() || "FAC";
-  return `${cleanPrefix}-${year}-${padSequence(sequence)}`;
+export function buildInvoiceNumber(prefixOrIssueDate, issueDateOrSequence, maybeSequence) {
+  const issueDate = maybeSequence === undefined ? prefixOrIssueDate : issueDateOrSequence;
+  const sequence = maybeSequence === undefined ? issueDateOrSequence : maybeSequence;
+  const date = String(issueDate || todayISO());
+  return `${date.slice(0, 4)}-${date.slice(5, 7)}-${padSequence(sequence)}`;
 }
 
 export function invoiceDisplayNumber(value) {
   const normalized = String(value || "").trim().toUpperCase();
-  const match = normalized.match(/^(?:[A-Z0-9]+-)?(\d{4}-\d{4})$/);
-  return match ? match[1] : String(value || "").trim();
+  const current = normalized.match(/^\d{4}-\d{2}-\d+$/);
+  if (current) return normalized;
+  const legacy = normalized.match(/^[A-Z0-9]+-(\d{4}-\d{4})$/);
+  return legacy ? legacy[1] : String(value || "").trim();
 }
 
 export function invoiceDisplayLabel(invoice = {}) {
@@ -164,12 +167,8 @@ export function invoiceDisplayLabel(invoice = {}) {
 }
 
 export function nextInvoiceSequence(invoices, prefix, issueDate) {
-  const year = issueDate ? issueDate.slice(0, 4) : String(new Date().getFullYear());
-  const cleanPrefix = String(prefix || "FAC").trim().toUpperCase() || "FAC";
-  const pattern = new RegExp(`^${escapeRegExp(cleanPrefix)}-${year}-(\\d{4})$`);
-
   const maxSequence = invoices.reduce((max, invoice) => {
-    const match = String(invoice.number || "").match(pattern);
+    const match = String(invoice.number || "").match(/^(?:[A-Z0-9]+-\d{4}-|\d{4}-\d{2}-)(\d+)$/i);
     if (!match) return max;
     return Math.max(max, Number(match[1] || 0));
   }, 0);
@@ -178,7 +177,7 @@ export function nextInvoiceSequence(invoices, prefix, issueDate) {
 }
 
 export function suggestInvoiceNumber(invoices, prefix, issueDate) {
-  return buildInvoiceNumber(prefix, issueDate, nextInvoiceSequence(invoices, prefix, issueDate));
+  return buildInvoiceNumber(issueDate, nextInvoiceSequence(invoices, prefix, issueDate));
 }
 
 export function statusToLabel(value) {

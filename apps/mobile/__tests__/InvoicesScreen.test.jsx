@@ -1,4 +1,4 @@
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { InvoicesScreen } from "../src/screens/InvoicesScreen";
 
 jest.mock("../src/api", () => ({
@@ -28,7 +28,7 @@ describe("InvoicesScreen integration", () => {
     expect(getByText("FACTURE-PARTIELLE")).toBeTruthy();
     expect(getByText("FACTURE-PAYEE")).toBeTruthy();
 
-    fireEvent.press(getByText("Impayées"));
+    await act(async () => { fireEvent.press(getByText("Impayées")); });
 
     await waitFor(() => expect(queryByText("FACTURE-PARTIELLE")).toBeNull());
     expect(getByText("FACTURE-IMPAYEE")).toBeTruthy();
@@ -40,7 +40,7 @@ describe("InvoicesScreen integration", () => {
     const { getByText, queryByText } = await render(<InvoicesScreen apiUrl="https://api.example.test" token="token" />);
 
     expect(getByText("FACTURE-PARTIELLE")).toBeTruthy();
-    fireEvent.press(getByText("Partielles"));
+    await act(async () => { fireEvent.press(getByText("Partielles")); });
 
     await waitFor(() => expect(queryByText("FACTURE-IMPAYEE")).toBeNull());
     expect(getByText("FACTURE-PARTIELLE")).toBeTruthy();

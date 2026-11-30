@@ -1,5 +1,6 @@
 const { Prisma } = require("@prisma/client");
 const { serializeOrder } = require("./ordersService");
+const { buildInvoiceNumber } = require("../utils/invoiceNumber");
 
 const PAYMENT_METHODS = new Set(["cash", "card", "bank_transfer", "mobile_money", "check", "other"]);
 
@@ -67,12 +68,10 @@ async function payOrder(prisma, orderId, data = {}, user, workspaceId) {
     }
 
     const settings = await tx.workspaceSetting.findFirst({ where: { workspaceId } });
-    const prefix = String(settings?.invoicePrefix || "FAC").replace(/[^A-Z0-9]/gi, "").toUpperCase() || "FAC";
-    const year = paidAt.getUTCFullYear();
-    const invoiceCounter = await tx.invoiceCounter.upsert({ where: { workspaceId_prefix_year: { workspaceId, prefix, year } }, update: { currentSequence: { increment: 1 } }, create: { workspaceId, prefix, year, currentSequence: 1 } });
+    const invoiceCounter = await tx.invoiceCounter.upsert({ where: { workspaceId }, update: { currentSequence: { increment: 1 } }, create: { workspaceId, currentSequence: 1 } });
     const invoice = await tx.invoice.create({
       data: {
-        workspaceId, number: `${prefix}-${year}-${String(invoiceCounter.currentSequence).padStart(4, "0")}`,
+        workspaceId, number: buildInvoiceNumber(paidAt, invoiceCounter.currentSequence),
         clientId: order.clientId, customerName: order.customerName, customerCompany: order.customerCompany,
         customerEmail: order.customerEmail, customerPhone: order.customerPhone, customerAddress: order.customerAddress,
         userId: user?.id || order.userId, orderId: order.id, status: "paid", currency: order.currency,
@@ -83,6 +82,7 @@ async function payOrder(prisma, orderId, data = {}, user, workspaceId) {
       }, include: { lines: true, client: true }
     });
     const payment = await tx.payment.create({ data: { workspaceId, invoiceId: invoice.id, userId: user?.id || null, amount: new Prisma.Decimal(amount), method, cashSessionId, paidAt, reference: String(data.reference || "").trim() || null, notes: String(data.notes || "").trim() || null } });
+    const year = paidAt.getUTCFullYear();
     const receiptCounter = await tx.receiptCounter.upsert({ where: { workspaceId_year: { workspaceId, year } }, update: { currentSequence: { increment: 1 } }, create: { workspaceId, year, currentSequence: 1 } });
     const receipt = await tx.receipt.create({ data: { workspaceId, number: `REC-${year}-${String(receiptCounter.currentSequence).padStart(4, "0")}`, paymentId: payment.id, invoiceId: invoice.id, clientId: order.clientId, customerName: order.customerName, customerCompany: order.customerCompany, customerEmail: order.customerEmail, customerPhone: order.customerPhone, customerAddress: order.customerAddress, amount: payment.amount, method, receivedAt: paidAt, balanceDue: 0 } });
     if (cashSessionId) await tx.cashRegisterMovement.create({ data: { workspaceId, sessionId: cashSessionId, userId: user?.id, type: "in", amount: payment.amount, currency: order.currency, invoiceId: invoice.id, paymentId: payment.id, description: `Commande ${order.number} · facture ${invoice.number} · ${method}` } });

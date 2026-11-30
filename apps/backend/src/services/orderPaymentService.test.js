@@ -58,7 +58,7 @@ test("un encaissement en espèces exige une session de caisse", async () => {
 test("l'encaissement crée facture, paiement, reçu, mouvement et libère la commande", async () => {
   const calls = [];
   const invoice = {
-    id: "invoice-1", number: "FAC-2026-0001", status: "paid", currency: "USD", total: 100,
+    id: "invoice-1", number: "2026-11-0001", status: "paid", currency: "USD", total: 100,
     issueDate: date, dueDate: date, clientId: null, customerName: "Client comptoir", customerCompany: null,
     customerEmail: null, customerPhone: null, customerAddress: null, notes: "Commande CMD-2026-0001",
     lines: [{ id: "invoice-line-1", description: "Affiche", quantity: 1, unitPrice: 100 }]
@@ -87,7 +87,7 @@ test("l'encaissement crée facture, paiement, reçu, mouvement et libère la com
 
   assert.equal(result.order.status, "ready");
   assert.equal(result.order.paymentStatus, "paid");
-  assert.equal(result.invoice.number, "FAC-2026-0001");
+  assert.equal(result.invoice.number, "2026-11-0001");
   assert.equal(result.receipt.number, "REC-2026-0001");
   assert.deepEqual(calls.map(([name]) => name), [
     "invoiceCounter", "invoice.create", "payment.create", "receiptCounter", "receipt.create", "movement.create", "event.create", "order.update"

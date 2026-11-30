@@ -15,6 +15,9 @@
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
     "expo": "^58.0.23",
+    "expo-constants": "~58.0.15",
+    "expo-device": "~58.0.5",
+    "expo-notifications": "~58.1.10",
     "expo-secure-store": "~58.0.2",
     "expo-sqlite": "~58.0.15",
     "expo-updates": "~58.0.21",
@@ -27,8 +30,12 @@
   "version": "1.0.0",
   "jest": {
     "preset": "jest-expo",
-    "setupFilesAfterEnv": ["<rootDir>/__tests__/setup.js"],
-    "testMatch": ["**/__tests__/**/*.test.[jt]s?(x)"]
+    "setupFilesAfterEnv": [
+      "<rootDir>/__tests__/setup.js"
+    ],
+    "testMatch": [
+      "**/__tests__/**/*.test.[jt]s?(x)"
+    ]
   },
   "devDependencies": {
     "@testing-library/react-native": "^14.1.0",

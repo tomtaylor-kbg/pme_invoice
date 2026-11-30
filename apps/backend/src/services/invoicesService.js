@@ -2,8 +2,7 @@ const { Prisma } = require("@prisma/client");
 const { toNumber } = require("../utils/number");
 const { serializeInvoice, serializeInvoiceList, serializePayment, serializeReceipt } = require("../utils/serializers");
 const { paginateResult } = require("../utils/pagination");
-
-const INVOICE_NUMBER_PATTERN = /^([A-Z0-9]+)-(\d{4})-(\d{4})$/;
+const { buildInvoiceNumber, parseInvoiceSequence } = require("../utils/invoiceNumber");
 
 function getUtcDayStart(date = new Date()) {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
@@ -24,26 +23,6 @@ function hasPaymentModel(prisma) {
 
 function isMissingPaymentTableError(error) {
   return error?.code === "P2021" || String(error?.message || "").includes("public.Payment");
-}
-
-function resolveInvoicePrefix(data = {}) {
-  const requestedNumber = String(data.number || "").trim().toUpperCase();
-  const match = requestedNumber.match(INVOICE_NUMBER_PATTERN);
-  if (match) {
-    return normalizeInvoicePrefix(match[1]);
-  }
-
-  return normalizeInvoicePrefix(data.prefix);
-}
-
-function buildInvoiceNumber(prefix, year, sequence) {
-  return `${normalizeInvoicePrefix(prefix)}-${year}-${String(sequence).padStart(4, "0")}`;
-}
-
-function parseInvoiceSequence(number, prefix, year) {
-  const pattern = new RegExp(`^${normalizeInvoicePrefix(prefix)}-${year}-(\\d{4})$`);
-  const match = String(number || "").match(pattern);
-  return match ? Number(match[1] || 0) : 0;
 }
 
 function normalizeInvoiceLine(line = {}) {
@@ -248,38 +227,25 @@ async function getInvoice(prisma, id, workspaceId) {
   return invoice ? serializeInvoice(invoice) : null;
 }
 
-async function getMaxExistingSequence(prisma, prefix, year, workspaceId) {
+async function getMaxExistingSequence(prisma, workspaceId) {
   const invoices = await prisma.invoice.findMany({
-    where: {
-      ...(workspaceId ? { workspaceId } : {}),
-      number: {
-        startsWith: `${normalizeInvoicePrefix(prefix)}-${year}-`
-      }
-    },
+    where: workspaceId ? { workspaceId } : {},
     select: {
       number: true
     }
   });
 
-  return invoices.reduce((max, invoice) => Math.max(max, parseInvoiceSequence(invoice.number, prefix, year)), 0);
+  return invoices.reduce((max, invoice) => Math.max(max, parseInvoiceSequence(invoice.number)), 0);
 }
 
 async function previewNextInvoiceNumber(prisma, workspaceId, data = {}) {
   const issueDate = data.issueDate ? new Date(data.issueDate) : new Date();
-  const prefix = resolveInvoicePrefix(data);
-  const year = issueDate.getUTCFullYear();
   const counter = await prisma.invoiceCounter.findUnique({
-    where: workspaceId ? {
-      workspaceId_prefix_year: {
-        workspaceId,
-        prefix,
-        year
-      }
-    } : { prefix_year: { prefix, year } }
+    where: { workspaceId }
   });
 
-  const nextSequence = counter ? counter.currentSequence + 1 : (await getMaxExistingSequence(prisma, prefix, year, workspaceId)) + 1;
-  return buildInvoiceNumber(prefix, year, nextSequence);
+  const nextSequence = counter ? counter.currentSequence + 1 : (await getMaxExistingSequence(prisma, workspaceId)) + 1;
+  return buildInvoiceNumber(issueDate, nextSequence);
 }
 
 async function createInvoice(prisma, data, workspaceId) {
@@ -287,8 +253,6 @@ async function createInvoice(prisma, data, workspaceId) {
   const taxRate = data.taxRate !== undefined ? toNumber(data.taxRate, 20) : 20;
   const issueDate = data.issueDate ? new Date(data.issueDate) : new Date();
   const dueDate = data.dueDate ? new Date(data.dueDate) : new Date();
-  const prefix = resolveInvoicePrefix(data);
-  const year = issueDate.getUTCFullYear();
   if (workspaceId && data.clientId) {
     const client = await prisma.client.findFirst({ where: { id: data.clientId, workspaceId }, select: { id: true } });
     if (!client) throw new Error("Le client sélectionné n’appartient pas à ce Bureau.");
@@ -299,13 +263,7 @@ async function createInvoice(prisma, data, workspaceId) {
   }
 
   const created = await prisma.$transaction(async (tx) => {
-    const counterWhere = workspaceId ? {
-      workspaceId_prefix_year: {
-        workspaceId,
-        prefix,
-        year
-      }
-    } : { prefix_year: { prefix, year } };
+    const counterWhere = { workspaceId };
     const existingCounter = await tx.invoiceCounter.findUnique({
       where: counterWhere
     });
@@ -322,16 +280,9 @@ async function createInvoice(prisma, data, workspaceId) {
       });
       nextSequence = counter.currentSequence;
     } else {
-      nextSequence = (await getMaxExistingSequence(tx, prefix, year, workspaceId)) + 1;
+      nextSequence = (await getMaxExistingSequence(tx, workspaceId)) + 1;
       try {
-        await tx.invoiceCounter.create({
-          data: {
-            ...(workspaceId ? { workspaceId } : {}),
-            prefix,
-            year,
-            currentSequence: nextSequence
-          }
-        });
+        await tx.invoiceCounter.create({ data: { workspaceId, currentSequence: nextSequence } });
       } catch (error) {
         if (error?.code === "P2002") {
           const counter = await tx.invoiceCounter.update({
@@ -354,7 +305,7 @@ async function createInvoice(prisma, data, workspaceId) {
 
     return tx.invoice.create({
       data: {
-        number: buildInvoiceNumber(prefix, year, nextSequence),
+        number: buildInvoiceNumber(issueDate, nextSequence),
         ...(workspaceId ? { workspaceId } : {}),
         clientId,
         ...customer,

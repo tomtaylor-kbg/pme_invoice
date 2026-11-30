@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { request, setCurrentWorkspaceId } from "./src/api";
+import * as Notifications from "expo-notifications";
 import { LoginScreen } from "./src/screens/LoginScreen";
 import { WorkspaceScreen } from "./src/screens/WorkspaceScreen";
 import { clearStoredCache, deleteStoredValue, getStoredValue, setStoredValue } from "./src/storage";
+import { registerForPushNotifications, removePushToken } from "./src/notifications";
 import { styles, ThemeProvider } from "./src/styles";
 
 const API_URL = (process.env.EXPO_PUBLIC_API_URL || "").trim().replace(/\/$/, "");
@@ -22,6 +24,8 @@ function selectWorkspace(user, storedId) {
 
 function AppContent() {
   const [bootstrap, setBootstrap] = useState({ status: "loading", apiUrl: API_URL, theme: "light", session: null });
+  const [notificationOrderId, setNotificationOrderId] = useState(null);
+  const pushToken = useRef(null);
   const bootstrapPromise = useRef(null);
 
   useEffect(() => {
@@ -46,6 +50,17 @@ function AppContent() {
     bootstrapPromise.current.then(setBootstrap).catch(() => setBootstrap((current) => ({ ...current, status: "ready" })));
   }, []);
 
+  useEffect(() => {
+    if (!bootstrap.session || !bootstrap.apiUrl) return undefined;
+    let active = true;
+    registerForPushNotifications(bootstrap.apiUrl, bootstrap.session.token).then((value) => { if (active) pushToken.current = value; }).catch(() => {});
+    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+      const orderId = response.notification.request.content.data?.orderId;
+      if (orderId) setNotificationOrderId(String(orderId));
+    });
+    return () => { active = false; subscription.remove(); };
+  }, [bootstrap.apiUrl, bootstrap.session?.token]);
+
   function saveTheme(value) {
     const theme = value === "dark" ? "dark" : "light";
     setBootstrap((current) => ({ ...current, theme }));
@@ -67,7 +82,16 @@ function AppContent() {
     setBootstrap((current) => ({ ...current, session: { ...current.session, workspaceId: workspace.id } }));
   }
 
-  return <ThemeProvider theme={bootstrap.theme}>{bootstrap.status === "loading" ? <SafeAreaView style={styles.safe}><View style={styles.loading}><ActivityIndicator size="large" color="#126f5b" /></View></SafeAreaView> : !bootstrap.apiUrl ? <SafeAreaView style={styles.safe}><View style={styles.setupInner}><Text style={styles.title}>Configuration indisponible</Text><Text style={styles.subtitle}>L’adresse EXPO_PUBLIC_API_URL n’est pas définie pour cette version de l’application.</Text></View></SafeAreaView> : !bootstrap.session ? <LoginScreen apiUrl={bootstrap.apiUrl} tokenKey={TOKEN_KEY} onLogin={handleLogin} /> : <WorkspaceScreen key={bootstrap.session.workspaceId || "default-workspace"} apiUrl={bootstrap.apiUrl} token={bootstrap.session.token} user={bootstrap.session.user} workspaceId={bootstrap.session.workspaceId} theme={bootstrap.theme} onThemeChange={saveTheme} onUserChange={(user) => setBootstrap((current) => ({ ...current, session: { ...current.session, user } }))} onWorkspaceChange={switchWorkspace} onClearCache={clearStoredCache} onLogout={() => { setCurrentWorkspaceId(""); void deleteStoredValue(TOKEN_KEY); void deleteStoredValue(WORKSPACE_KEY); setBootstrap((current) => ({ ...current, session: null })); }} appVersion="1.0.0" />}</ThemeProvider>;
+  function handleLogout() {
+    if (bootstrap.session) void removePushToken(bootstrap.apiUrl, bootstrap.session.token, pushToken.current).catch(() => {});
+    pushToken.current = null;
+    setCurrentWorkspaceId("");
+    void deleteStoredValue(TOKEN_KEY);
+    void deleteStoredValue(WORKSPACE_KEY);
+    setBootstrap((current) => ({ ...current, session: null }));
+  }
+
+  return <ThemeProvider theme={bootstrap.theme}>{bootstrap.status === "loading" ? <SafeAreaView style={styles.safe}><View style={styles.loading}><ActivityIndicator size="large" color="#126f5b" /></View></SafeAreaView> : !bootstrap.apiUrl ? <SafeAreaView style={styles.safe}><View style={styles.setupInner}><Text style={styles.title}>Configuration indisponible</Text><Text style={styles.subtitle}>L’adresse EXPO_PUBLIC_API_URL n’est pas définie pour cette version de l’application.</Text></View></SafeAreaView> : !bootstrap.session ? <LoginScreen apiUrl={bootstrap.apiUrl} tokenKey={TOKEN_KEY} onLogin={handleLogin} /> : <WorkspaceScreen key={bootstrap.session.workspaceId || "default-workspace"} apiUrl={bootstrap.apiUrl} token={bootstrap.session.token} user={bootstrap.session.user} workspaceId={bootstrap.session.workspaceId} theme={bootstrap.theme} onThemeChange={saveTheme} onUserChange={(user) => setBootstrap((current) => ({ ...current, session: { ...current.session, user } }))} onWorkspaceChange={switchWorkspace} onClearCache={clearStoredCache} onLogout={handleLogout} notificationOrderId={notificationOrderId} onNotificationHandled={() => setNotificationOrderId(null)} appVersion="1.0.0" />}</ThemeProvider>;
 }
 
 export default function App() {

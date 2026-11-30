@@ -1,5 +1,7 @@
 const { Prisma } = require("@prisma/client");
 const { paginateResult } = require("../utils/pagination");
+const { sendOrderAssignmentNotification } = require("./pushNotificationsService");
+const { buildInvoiceNumber } = require("../utils/invoiceNumber");
 
 const ORDER_STATUSES = new Set(["pending", "ready", "assigned", "processing", "blocked", "completed", "validated", "delivered", "invoiced", "cancelled"]);
 const ORDER_CURRENCIES = new Set(["EUR", "USD", "CDF"]);
@@ -112,10 +114,33 @@ function orderListSelect() {
   };
 }
 
-async function listOrders(prisma, user, pagination = null) {
+function dayRange(dateValue) {
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(dateValue || "")) ? new Date(`${dateValue}T00:00:00.000Z`) : new Date();
+  if (Number.isNaN(date.getTime())) return null;
+  const start = new Date(date);
+  start.setUTCHours(0, 0, 0, 0);
+  const end = new Date(start);
+  end.setUTCDate(end.getUTCDate() + 1);
+  return { start, end };
+}
+
+async function listOrders(prisma, user, pagination = null, filters = {}) {
+  const range = dayRange(filters.date);
+  const todayTaskStatuses = ["pending", "ready", "assigned", "processing", "blocked", "completed"];
+  const historyStatuses = ["completed", "validated", "delivered", "invoiced"];
+  const view = filters.view === "history" ? "history" : filters.view === "today" ? "today" : filters.view === "assigned" ? "assigned" : "all";
   const where = {
     ...(user?.workspaceId ? { workspaceId: user.workspaceId } : {}),
-    ...(user?.role === "order_operator" ? { operatorId: user.id } : {})
+    ...(user?.role === "order_operator" ? { operatorId: user.id } : {}),
+    ...(view === "history"
+      ? { status: { in: historyStatuses }, completedAt: { lt: range.start } }
+      : view === "today" ? {
+          status: { in: todayTaskStatuses },
+          OR: [
+            { dueDate: { gte: range.start, lt: range.end } },
+            { dueDate: null, issueDate: { gte: range.start, lt: range.end } }
+          ]
+        } : view === "assigned" ? { status: "assigned" } : {})
   };
   const orders = await prisma.order.findMany({ where, orderBy: [{ status: "asc" }, { createdAt: "desc" }], ...(pagination ? { skip: pagination.skip, take: pagination.take } : {}), select: orderListSelect() });
   const items = orders.map((order) => serializeOrderList(order, { hideAmount: ["order_operator", "order_manager"].includes(user?.role) }));
@@ -178,6 +203,7 @@ async function createOrder(prisma, data, userOrId) {
     await tx.orderEvent.create({ data: { orderId: created.id, userId: userId || null, action: "created", toStatus: created.status, note: `Créée par ${creatorRole} - ${creatorName}` } });
     return tx.order.findUnique({ where: { id: created.id }, include: orderInclude() });
   }, TRANSACTION_OPTIONS);
+  if (data.operatorId) void sendOrderAssignmentNotification(prisma, created, data.operatorId).catch(() => {});
   return serializeOrder(created, { hideAmount });
 }
 
@@ -249,6 +275,7 @@ async function updateOrder(prisma, id, data, user) {
     }
     return tx.order.findUnique({ where: { id }, include: orderInclude() });
   }, TRANSACTION_OPTIONS);
+  if (data.operatorId && data.operatorId !== existing.operatorId && resultingStatus === "assigned") void sendOrderAssignmentNotification(prisma, updated, data.operatorId).catch(() => {});
   return serializeOrder(updated, { hideAmount: ["order_operator", "order_manager"].includes(user?.role) });
 }
 
@@ -311,12 +338,11 @@ async function convertOrderToInvoice(prisma, id, userId, workspaceId) {
   if (!["validated", "delivered"].includes(order.status)) throw new Error("Seules les commandes validées peuvent être facturées.");
 
   const settings = await prisma.workspaceSetting.findFirst({ where: { workspaceId: workspaceId || order.workspaceId } });
-  const prefix = String(settings?.invoicePrefix || "FAC").replace(/[^A-Z0-9]/gi, "").toUpperCase() || "FAC";
-  const year = order.issueDate.getUTCFullYear();
+  const invoiceDate = new Date();
   const invoice = await prisma.$transaction(async (tx) => {
-    const counter = await tx.invoiceCounter.upsert({ where: workspaceId || order.workspaceId ? { workspaceId_prefix_year: { workspaceId: workspaceId || order.workspaceId, prefix, year } } : { prefix_year: { prefix, year } }, update: { currentSequence: { increment: 1 } }, create: { ...(workspaceId || order.workspaceId ? { workspaceId: workspaceId || order.workspaceId } : {}), prefix, year, currentSequence: 1 } });
+    const counter = await tx.invoiceCounter.upsert({ where: { workspaceId: workspaceId || order.workspaceId }, update: { currentSequence: { increment: 1 } }, create: { workspaceId: workspaceId || order.workspaceId, currentSequence: 1 } });
     const created = await tx.invoice.create({ data: {
-      number: `${prefix}-${year}-${String(counter.currentSequence).padStart(4, "0")}`,
+      number: buildInvoiceNumber(invoiceDate, counter.currentSequence),
       clientId: order.clientId,
       ...(workspaceId || order.workspaceId ? { workspaceId: workspaceId || order.workspaceId } : {}),
       customerName: order.customerName,
@@ -328,8 +354,8 @@ async function convertOrderToInvoice(prisma, id, userId, workspaceId) {
       orderId: order.id,
       status: "sent",
       currency: order.currency,
-      issueDate: new Date(),
-      dueDate: new Date(Date.now() + Number(settings?.paymentTermsDays || 30) * 86400000),
+      issueDate: invoiceDate,
+      dueDate: new Date(invoiceDate.getTime() + Number(settings?.paymentTermsDays || 30) * 86400000),
       total: order.total,
       taxRate: new Prisma.Decimal(settings?.vatRate || 20),
       notes: order.notes ? `Commande ${order.number}\n${order.notes}` : `Commande ${order.number}`,

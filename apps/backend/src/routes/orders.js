@@ -7,7 +7,7 @@ const { payOrder } = require("../services/orderPaymentService");
 function createOrdersRouter({ prisma, requireAuth, requireWorkspace }) {
   const router = express.Router();
   router.use(requireAuth, requireWorkspace);
-  router.get("/", async (req, res, next) => { try { res.json(await listOrders(prisma, { ...req.user, workspaceId: req.workspace.id }, parsePagination(req.query))); } catch (error) { next(error); } });
+  router.get("/", async (req, res, next) => { try { res.json(await listOrders(prisma, { ...req.user, workspaceId: req.workspace.id }, parsePagination(req.query), { view: req.query.view, date: req.query.date })); } catch (error) { next(error); } });
   router.get("/operators", requireRole("admin", "receptionist", "cashier", "order_manager"), async (req, res, next) => { try { res.json(await prisma.user.findMany({ where: { memberships: { some: { workspaceId: req.workspace.id, status: "active", role: "order_operator" } } }, select: { id: true, name: true, email: true, role: true }, orderBy: { name: "asc" } })); } catch (error) { next(error); } });
   router.get("/:id", async (req, res, next) => { try { const order = await getOrder(prisma, req.params.id, { ...req.user, workspaceId: req.workspace.id }); if (!order) return res.status(404).json({ message: "Commande introuvable." }); res.json(order); } catch (error) { next(error); } });
   router.post("/:id/pay", requireRole("admin", "director", "cashier"), async (req, res, next) => { try { const result = await payOrder(prisma, req.params.id, req.body || {}, req.user, req.workspace.id); if (!result) return res.status(404).json({ message: "Commande introuvable." }); res.status(201).json(result); } catch (error) { next(error); } });

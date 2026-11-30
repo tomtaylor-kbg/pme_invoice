@@ -93,7 +93,6 @@ export function SetupPage() {
           <div className="tools-form-grid">
             <label>Devise par défaut<select value={formSettings.defaultCurrency} onChange={(event) => update("defaultCurrency", event.target.value)}>{CURRENCIES.map((currency) => <option key={currency} value={currency}>{currency}</option>)}</select></label>
             <label>Taux de TVA par défaut (%)<input type="number" min="0" max="100" step="0.01" value={formSettings.vatRate} onChange={(event) => update("vatRate", event.target.value)} /></label>
-            <label>Préfixe des factures<input required maxLength="12" value={formSettings.invoicePrefix} onChange={(event) => update("invoicePrefix", event.target.value.toUpperCase())} /></label>
             <label>Délai de paiement (jours)<input type="number" min="0" max="365" value={formSettings.paymentTermsDays} onChange={(event) => update("paymentTermsDays", event.target.value)} /></label>
             <label>RCCM<input maxLength="100" value={formSettings.rccm} onChange={(event) => update("rccm", event.target.value)} /></label>
             <label>Id.Nat<input maxLength="100" value={formSettings.idNat} onChange={(event) => update("idNat", event.target.value)} /></label>

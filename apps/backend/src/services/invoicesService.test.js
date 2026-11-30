@@ -30,7 +30,7 @@ test("createInvoice gives Prisma enough time for its transaction", async () => {
   let createdInvoiceData;
   const invoiceRecord = {
     id: "invoice-1",
-    number: "FAC-2026-0001",
+    number: "2026-09-0001",
     total: 120,
     taxRate: 20,
     issueDate: now,
@@ -70,8 +70,8 @@ test("createInvoice gives Prisma enough time for its transaction", async () => {
   });
 
   assert.deepEqual(transactionOptions, { maxWait: 10000, timeout: 15000 });
-  assert.equal(createdInvoiceData.number, "FAC-2026-0001");
-  assert.equal(invoice.number, "FAC-2026-0001");
+  assert.equal(createdInvoiceData.number, "2026-09-0001");
+  assert.equal(invoice.number, "2026-09-0001");
 });
 
 test("createInvoice conserve le client ponctuel sans créer de fiche CRM", async () => {
@@ -79,7 +79,7 @@ test("createInvoice conserve le client ponctuel sans créer de fiche CRM", async
   let createdInvoiceData;
   const invoiceRecord = {
     id: "invoice-2",
-    number: "FAC-2026-0002",
+    number: "2026-09-0002",
     total: 0,
     taxRate: 20,
     issueDate: now,

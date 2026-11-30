@@ -14,9 +14,11 @@ const { createCashRegisterRouter } = require("./cashRegister");
 const { createNeedRequestsRouter } = require("./needRequests");
 const { createCashDepositsRouter } = require("./cashDeposits");
 const { createWorkspacesRouter } = require("./workspaces");
+const { createPushTokensRouter } = require("./pushTokens");
 
 function registerRoutes(app, deps) {
   app.use("/api/auth", createAuthRouter(deps));
+  app.use("/api/push-tokens", createPushTokensRouter(deps));
   app.use("/api/workspaces", createWorkspacesRouter(deps));
   app.use("/api/dashboard", createDashboardRouter(deps));
   app.use("/api/audit-logs", createAuditLogsRouter(deps));

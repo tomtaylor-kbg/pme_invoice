@@ -123,8 +123,8 @@ async function ensureInitialAdmin() {
 }
 
 async function ensureDemoInvoice(user) {
-  const year = new Date().getFullYear();
-  const number = `DEMO-${year}-0001`;
+  const issueDate = new Date();
+  const number = `${issueDate.getUTCFullYear()}-${String(issueDate.getUTCMonth() + 1).padStart(2, "0")}-0001`;
   const existingInvoice = await prisma.invoice.findFirst({ where: { number, workspaceId: MAIN_WORKSPACE_ID } });
   if (existingInvoice) {
     console.log(`Demo invoice ${number} already exists; it was left unchanged.`);
@@ -146,7 +146,6 @@ async function ensureDemoInvoice(user) {
     });
   }
 
-  const issueDate = new Date();
   const dueDate = new Date(issueDate);
   dueDate.setDate(dueDate.getDate() + 30);
   await prisma.$transaction(async (tx) => {
@@ -185,14 +184,12 @@ async function ensureDemoInvoice(user) {
       }
     });
 
-    const counter = await tx.invoiceCounter.findUnique({
-        where: { workspaceId_prefix_year: { workspaceId: MAIN_WORKSPACE_ID, prefix: "DEMO", year } }
-    });
+    const counter = await tx.invoiceCounter.findUnique({ where: { workspaceId: MAIN_WORKSPACE_ID } });
     const nextSequence = Math.max(counter?.currentSequence || 0, 1);
     await tx.invoiceCounter.upsert({
-      where: { workspaceId_prefix_year: { workspaceId: MAIN_WORKSPACE_ID, prefix: "DEMO", year } },
+      where: { workspaceId: MAIN_WORKSPACE_ID },
       update: { currentSequence: nextSequence },
-      create: { workspaceId: MAIN_WORKSPACE_ID, prefix: "DEMO", year, currentSequence: nextSequence }
+      create: { workspaceId: MAIN_WORKSPACE_ID, currentSequence: nextSequence }
     });
   });
   console.log(`Demo invoice ${number} created.`);
