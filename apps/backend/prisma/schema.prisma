@@ -150,6 +150,7 @@ model Client {
   workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId, status])
+  @@index([workspaceId, createdAt])
 }
 
 model WorkspaceSetting {
@@ -219,6 +220,7 @@ model Invoice {
 
   @@index([workspaceId, createdAt])
   @@index([workspaceId, status])
+  @@index([workspaceId, dueDate])
   @@unique([workspaceId, number])
 }
 
@@ -400,6 +402,8 @@ model Order {
   @@index([workspaceId, createdAt])
   @@index([workspaceId, status])
   @@index([workspaceId, paymentStatus])
+  @@index([workspaceId, operatorId, status])
+  @@index([workspaceId, dueDate])
   @@unique([workspaceId, number])
 }
 
