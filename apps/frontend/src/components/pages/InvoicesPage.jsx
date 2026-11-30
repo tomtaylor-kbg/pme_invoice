@@ -311,7 +311,6 @@ export function InvoicesPage() {
                   }}
                 >
                   <option value="all">Tous les statuts</option>
-                  <option value="open">Factures impayées</option>
                   <option value="unpaid">Impayées</option>
                   <option value="paid">Payées</option>
                 </select>

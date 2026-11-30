@@ -120,7 +120,7 @@ export function UsersPage() {
             />
           </label>
           <label className="user-form-field">
-            Email <span className="field-hint">facultatif</span>
+            Email (facultatif)
             <input
               name="new-user-email"
               type="email"
