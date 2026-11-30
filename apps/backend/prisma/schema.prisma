@@ -368,7 +368,7 @@ model Order {
   issueDate        DateTime
   dueDate          DateTime?
   total            Decimal        @default(0)
-  currency         String         @default("EUR")
+  currency         String         @default("USD")
   notes            String?
   blockedReason    String?
   paidAt           DateTime?
