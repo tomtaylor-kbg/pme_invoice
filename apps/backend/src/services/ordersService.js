@@ -254,12 +254,12 @@ async function updateOrder(prisma, id, data, user) {
 
 const ORDER_ACTIONS = {
   release: { from: "ready", to: "assigned", roles: ["admin", "director", "cashier"], action: "released" },
-  start: { from: "assigned", to: "processing", roles: ["admin", "director", "order_manager", "order_operator"], action: "started" },
-  block: { from: "processing", to: "blocked", roles: ["admin", "director", "order_manager", "order_operator"], action: "blocked" },
-  resume: { from: "blocked", to: "processing", roles: ["admin", "director", "order_manager", "order_operator"], action: "resumed" },
-  complete: { from: "processing", to: "completed", roles: ["admin", "director", "order_manager", "order_operator"], action: "completed" },
-  deliver: { from: "completed", to: "delivered", roles: ["admin", "director", "receptionist", "order_manager"], action: "delivered" },
-  cancel: { from: ["pending", "ready", "assigned", "processing", "blocked"], to: "cancelled", roles: ["admin", "director", "order_manager"], action: "cancelled" }
+  start: { from: "assigned", to: "processing", roles: ["admin", "director", "cashier", "order_manager", "order_operator"], action: "started" },
+  block: { from: "processing", to: "blocked", roles: ["admin", "director", "cashier", "order_manager", "order_operator"], action: "blocked" },
+  resume: { from: "blocked", to: "processing", roles: ["admin", "director", "cashier", "order_manager", "order_operator"], action: "resumed" },
+  complete: { from: "processing", to: "completed", roles: ["admin", "director", "cashier", "order_manager", "order_operator"], action: "completed" },
+  deliver: { from: "completed", to: "delivered", roles: ["admin", "director", "receptionist", "cashier", "order_manager"], action: "delivered" },
+  cancel: { from: ["pending", "ready", "assigned", "processing", "blocked"], to: "cancelled", roles: ["admin", "director", "cashier", "order_manager"], action: "cancelled" }
 };
 
 async function transitionOrder(prisma, id, actionName, data = {}, user) {

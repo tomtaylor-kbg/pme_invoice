@@ -37,6 +37,22 @@ test("la remise à la production peut précéder l'affectation de l'opérateur",
   assert.equal(result.status, "assigned");
 });
 
+test("un caissier peut finaliser une commande en production", async () => {
+  const updated = orderFixture({ status: "completed", completedAt: date, completedById: "cashier-1" });
+  const tx = {
+    orderEvent: { create: async () => ({}) },
+    order: { update: async () => updated }
+  };
+  const prisma = {
+    order: { findFirst: async () => orderFixture() },
+    $transaction: async (callback) => callback(tx)
+  };
+
+  const result = await transitionOrder(prisma, "order-1", "complete", {}, { id: "cashier-1", role: "cashier", workspaceId: "bureau-a" });
+
+  assert.equal(result.status, "completed");
+});
+
 test("le blocage exige un motif", async () => {
   const prisma = { order: { findFirst: async () => orderFixture() } };
   await assert.rejects(

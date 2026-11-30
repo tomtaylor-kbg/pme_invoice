@@ -50,10 +50,10 @@ function PaymentDialog({ order, form, setForm, saving, onClose, onSubmit }) {
 
 export function OrdersPage() {
   const { token, data, user, workspaceSettings, currentWorkspace, notifySuccess, notifyError, refresh: refreshWorkspace } = useWorkspace();
-  const isManager = ["admin", "director", "receptionist", "order_manager"].includes(user?.role);
+  const isManager = ["admin", "director", "receptionist", "cashier", "order_manager"].includes(user?.role);
   const isOperator = user?.role === "order_operator";
   const isCashier = user?.role === "cashier";
-  const isAdmin = ["admin", "director"].includes(user?.role);
+  const isAdmin = ["admin", "director", "cashier"].includes(user?.role);
   const canViewOrderAmount = ["admin", "director", "receptionist", "cashier"].includes(user?.role);
   const columns = isManager ? managerColumns : operatorColumns;
   const [orders, setOrders] = useState([]);
