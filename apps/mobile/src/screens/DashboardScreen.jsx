@@ -24,10 +24,10 @@ export function DashboardScreen({ apiUrl, token, onInvoicePress, onViewInvoices 
   const metrics = payload?.metrics || {};
   const balance = Number(metrics.cashBalance?.[currency] || 0);
   const receipts = Number(metrics.dailyCollectedAmounts?.[currency] || 0);
-  const expenses = (payload?.cashDisbursements || []).filter((record) => (record.currency || "EUR") === currency).reduce((sum, record) => sum + Number(record.amount || 0), 0);
-  const todayInvoices = (payload?.recentInvoices || []).filter((invoice) => (invoice.currency || "EUR") === currency);
-  const outstanding = (payload?.outstandingInvoices || []).filter((invoice) => (invoice.currency || "EUR") === currency).map((invoice) => ({ id: invoice.id, title: invoice.number, subtitle: clientName(invoice), currency: invoice.currency, invoice }));
-  const todaysExpenses = (payload?.cashDisbursements || []).filter((record) => (record.currency || "EUR") === currency);
+  const expenses = (payload?.cashDisbursements || []).filter((record) => (record.currency || "USD") === currency).reduce((sum, record) => sum + Number(record.amount || 0), 0);
+  const todayInvoices = (payload?.recentInvoices || []).filter((invoice) => (invoice.currency || "USD") === currency);
+  const outstanding = (payload?.outstandingInvoices || []).filter((invoice) => (invoice.currency || "USD") === currency).map((invoice) => ({ id: invoice.id, title: invoice.number, subtitle: clientName(invoice), currency: invoice.currency, invoice }));
+  const todaysExpenses = (payload?.cashDisbursements || []).filter((record) => (record.currency || "USD") === currency);
   const cashSummary = useMemo(() => [["Solde", balance, styles.cashSummaryBalance], ["Recettes", receipts, styles.cashSummaryIn], ["Dépenses", expenses, styles.cashSummaryOut]], [balance, receipts, expenses, styles.cashSummaryBalance, styles.cashSummaryIn, styles.cashSummaryOut]);
 
   if (loading) return <Loading />;

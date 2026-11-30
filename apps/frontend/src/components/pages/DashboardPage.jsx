@@ -57,7 +57,7 @@ function ReceptionistDashboard({ orders, clients, user, refresh, navigate, isHyd
 function CashierDashboard({ orders, invoices, cashSession, refresh, navigate, isHydrating, loading, currency, onRelease }) {
   const pendingOrders = orders.filter((order) => order.status === "pending");
   const readyOrders = orders.filter((order) => order.status === "ready");
-  const paidToday = invoices.filter((invoice) => invoice.status === "paid" && (invoice.currency || "EUR") === currency);
+  const paidToday = invoices.filter((invoice) => invoice.status === "paid" && (invoice.currency || "USD") === currency);
   const collectedToday = paidToday.reduce((sum, invoice) => sum + Number(invoice.total || 0), 0);
   const pendingAmount = pendingOrders.filter((order) => (order.currency || currency) === currency).reduce((sum, order) => sum + Number(order.total || 0), 0);
   const cashBalance = Number(cashSession?.expectedBalances?.[currency] ?? (cashSession?.currency === currency ? cashSession?.expectedBalance : 0) ?? 0);
@@ -99,11 +99,11 @@ export function DashboardPage() {
   const canBePromptedToOpenCash = ["admin", "director"].includes(user?.role);
   const invoices = data.invoices || [];
   const currencies = [...new Set([workspaceSettings.defaultCurrency, "USD", "CDF", ...invoices.map((invoice) => invoice.currency)].filter(Boolean))];
-  const [currency, setCurrency] = useState(workspaceSettings.defaultCurrency || currencies[0] || "EUR");
+  const [currency, setCurrency] = useState(workspaceSettings.defaultCurrency || currencies[0] || "USD");
   const [cashPromptOpen, setCashPromptOpen] = useState(false);
   const [cashOpeningOpen, setCashOpeningOpen] = useState(false);
   const [cashOpening, setCashOpening] = useState("");
-  const [cashCurrency, setCashCurrency] = useState(workspaceSettings.defaultCurrency || "EUR");
+  const [cashCurrency, setCashCurrency] = useState(workspaceSettings.defaultCurrency || "USD");
   const [cashSaving, setCashSaving] = useState(false);
   const [receptionOrders, setReceptionOrders] = useState([]);
   const [receptionOrdersLoading, setReceptionOrdersLoading] = useState(false);
@@ -111,12 +111,12 @@ export function DashboardPage() {
   const [cashierOrdersLoading, setCashierOrdersLoading] = useState(false);
   const [cashierSession, setCashierSession] = useState(null);
   const disbursements = data.cashDisbursements || [];
-  const matchingInvoices = invoices.filter((invoice) => (invoice.currency || "EUR") === currency);
+  const matchingInvoices = invoices.filter((invoice) => (invoice.currency || "USD") === currency);
   const activityInvoices = data.recentInvoices || [];
-  const matchingDisbursements = disbursements.filter((record) => (record.currency || "EUR") === currency);
+  const matchingDisbursements = disbursements.filter((record) => (record.currency || "USD") === currency);
   const disbursedAmount = matchingDisbursements.reduce((sum, record) => sum + Number(record.amount || 0), 0);
   const otherCurrency = currency === "USD" ? "CDF" : "USD";
-  const otherDisbursements = disbursements.filter((record) => (record.currency || "EUR") === otherCurrency);
+  const otherDisbursements = disbursements.filter((record) => (record.currency || "USD") === otherCurrency);
   const otherDisbursedAmount = otherDisbursements.reduce((sum, record) => sum + Number(record.amount || 0), 0);
   const monthlyRevenue = buildMonthlyRevenueSeries(matchingInvoices, 12);
   const maxRevenue = Math.max(...monthlyRevenue.map((point) => point.value), 1);
@@ -206,7 +206,7 @@ export function DashboardPage() {
     return <ReceptionistDashboard orders={receptionOrders} clients={data.clients || []} user={user} refresh={async () => { await refresh(); await loadReceptionOrders(); }} navigate={navigate} isHydrating={isHydrating} loading={receptionOrdersLoading} />;
   }
   if (user?.role === "cashier") {
-    return <CashierDashboard orders={cashierOrders} invoices={invoices} cashSession={cashierSession} refresh={async () => { await refresh(); await loadCashierData(); }} navigate={navigate} isHydrating={isHydrating} loading={cashierOrdersLoading} currency={workspaceSettings.defaultCurrency || "EUR"} onRelease={releaseCashierOrder} />;
+    return <CashierDashboard orders={cashierOrders} invoices={invoices} cashSession={cashierSession} refresh={async () => { await refresh(); await loadCashierData(); }} navigate={navigate} isHydrating={isHydrating} loading={cashierOrdersLoading} currency={workspaceSettings.defaultCurrency || "USD"} onRelease={releaseCashierOrder} />;
   }
   return (
     <div className="page-shell dashboard-page">
@@ -276,7 +276,7 @@ export function DashboardPage() {
 
         <section className="panel entity-list-panel dashboard-invoices-panel">
           <SectionHeader title="Factures du jour" buttonLabel="Voir toutes les factures" onButtonClick={() => navigate("/invoices")} />
-          {activityInvoices.filter((invoice) => (invoice.currency || "EUR") === currency).length ? <Table className="entity-list-table dashboard-invoices-table" columns={["Numéro", "Client", "Date", "Statut", "Montant"]} rows={activityInvoices.filter((invoice) => (invoice.currency || "EUR") === currency).slice(0, 5).map((invoice) => [invoice.number, clientName(invoice), formatDate(invoice.issueDate || invoice.createdAt), <span className="badge status-paid">{invoice.status === "paid" || Number(invoice.balanceDue || 0) <= 0 ? "Payée" : "À suivre"}</span>, <strong>{money(invoice.total, currency)}</strong>])} /> : <div className="empty-state">Aucune facture aujourd’hui en {currency}.</div>}
+          {activityInvoices.filter((invoice) => (invoice.currency || "USD") === currency).length ? <Table className="entity-list-table dashboard-invoices-table" columns={["Numéro", "Client", "Date", "Statut", "Montant"]} rows={activityInvoices.filter((invoice) => (invoice.currency || "USD") === currency).slice(0, 5).map((invoice) => [invoice.number, clientName(invoice), formatDate(invoice.issueDate || invoice.createdAt), <span className="badge status-paid">{invoice.status === "paid" || Number(invoice.balanceDue || 0) <= 0 ? "Payée" : "À suivre"}</span>, <strong>{money(invoice.total, currency)}</strong>])} /> : <div className="empty-state">Aucune facture aujourd’hui en {currency}.</div>}
         </section>
         </>}
       </div>
@@ -286,7 +286,7 @@ export function DashboardPage() {
       <OverlayDialog open={cashOpeningOpen} title="Ouvrir une session de caisse" onClose={() => setCashOpeningOpen(false)} topbarActions={<OverlayActionButton icon={<OverlaySaveIcon />} className="primary-button overlay-save-button" type="submit" form="dashboard-cash-opening-form" disabled={cashSaving}>Ouvrir la caisse</OverlayActionButton>}>
         <form id="dashboard-cash-opening-form" className="stack-form cash-opening-form" onSubmit={confirmCashOpening}>
           <div className="cash-opening-intro">Définissez le fonds de départ et la devise de la session.</div>
-          <label>Devise<select value={cashCurrency} onChange={(event) => setCashCurrency(event.target.value)}><option value="EUR">EUR — Euro</option><option value="USD">USD — Dollar américain</option><option value="CDF">CDF — Franc congolais</option></select></label>
+          <label>Devise<select value={cashCurrency} onChange={(event) => setCashCurrency(event.target.value)}><option value="USD">USD — Dollar américain</option><option value="CDF">CDF — Franc congolais</option></select></label>
           <label>Fonds de départ ({cashCurrency})<input autoFocus type="number" min="0" step="0.01" required value={cashOpening} onChange={(event) => setCashOpening(event.target.value)} /></label>
         </form>
       </OverlayDialog>

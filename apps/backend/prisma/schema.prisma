@@ -161,7 +161,7 @@ model WorkspaceSetting {
   logoDataUrl      String   @default("")
   businessSector   String   @default("Imprimerie")
   vatRate          String   @default("20")
-  defaultCurrency  String   @default("EUR")
+  defaultCurrency  String   @default("USD")
   exchangeRateCdfPerUsd String @default("2300")
   addressLine1     String   @default("")
   addressLine2     String   @default("")

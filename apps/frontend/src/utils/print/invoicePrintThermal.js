@@ -12,7 +12,7 @@ import {
 import { formatWorkspaceAddress, formatWorkspaceBankInfo, formatWorkspaceContact, formatWorkspaceLegalInfo } from "./invoicePrintShared";
 
 export function buildThermalInvoiceHtml({ invoice, client, settings = {} }) {
-  const currency = invoice?.currency || "EUR";
+  const currency = invoice?.currency || "USD";
   const lines = (Array.isArray(invoice?.lines) ? invoice.lines : []).filter(
     (line) => String(line?.description || "").trim() || Number(line?.quantity || 0) > 0 || Number(line?.unitPrice || 0) > 0
   );

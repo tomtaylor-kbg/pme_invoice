@@ -47,7 +47,7 @@ export function CashReportsPage() {
   const reportCurrencies = currenciesOf(report);
   const operations = reportOperations(report);
   const sessions = report?.sessions || [];
-  const sessionRows = sessions.map((session) => ({ id: session.id, date: formatISODate(session.openedAt), operator: session.operator?.name || session.operator?.email || "—", status: session.status === "closed" ? "Clôturée" : "Ouverte", currency: session.currency || "EUR", balance: session.expectedBalance || 0 }));
+  const sessionRows = sessions.map((session) => ({ id: session.id, date: formatISODate(session.openedAt), operator: session.operator?.name || session.operator?.email || "—", status: session.status === "closed" ? "Clôturée" : "Ouverte", currency: session.currency || "USD", balance: session.expectedBalance || 0 }));
 
   return <div className="page-shell cash-page">
     <CashSubtabs />

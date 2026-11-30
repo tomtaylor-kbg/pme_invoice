@@ -4,7 +4,7 @@ const { sendOrderAssignmentNotification } = require("./pushNotificationsService"
 const { buildInvoiceNumber } = require("../utils/invoiceNumber");
 
 const ORDER_STATUSES = new Set(["pending", "ready", "assigned", "processing", "blocked", "completed", "validated", "delivered", "invoiced", "cancelled"]);
-const ORDER_CURRENCIES = new Set(["EUR", "USD", "CDF"]);
+const ORDER_CURRENCIES = new Set(["USD", "CDF"]);
 const MANAGER_ROLES = new Set(["admin", "director", "receptionist", "order_manager"]);
 const OPERATOR_TRANSITIONS = {
   assigned: new Set(["processing"]),
@@ -189,7 +189,7 @@ async function createOrder(prisma, data, userOrId) {
         priority: ["low", "normal", "high", "urgent"].includes(data.priority) ? data.priority : "normal",
         issueDate,
         dueDate: data.dueDate ? new Date(data.dueDate) : null,
-        currency: ORDER_CURRENCIES.has(String(data.currency || "").toUpperCase()) ? String(data.currency).toUpperCase() : "EUR",
+        currency: ORDER_CURRENCIES.has(String(data.currency || "").toUpperCase()) ? String(data.currency).toUpperCase() : "USD",
         total: new Prisma.Decimal(totalOf(lines)),
         notes: data.notes || null,
         blockedReason: null,

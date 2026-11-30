@@ -50,7 +50,6 @@ const TABS = [
 ];
 
 const CURRENCIES = [
-  { code: "EUR", symbol: "€", label: "Euro" },
   { code: "USD", symbol: "$", label: "Dollar américain" },
   { code: "CDF", symbol: "FC", label: "Franc congolais" }
 ];
@@ -243,7 +242,7 @@ export function ToolsPage() {
   const sampleSubtotalHT = 100;
   const sampleTax = isVatActive ? sampleSubtotalHT * (vatRateNumber / 100) : 0;
   const sampleTotalTTC = sampleSubtotalHT + sampleTax;
-  const currentCurrency = workspaceSettings.defaultCurrency || "EUR";
+  const currentCurrency = workspaceSettings.defaultCurrency || "USD";
 
   return (
     <div className="page-shell tools-page">

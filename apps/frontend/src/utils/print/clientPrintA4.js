@@ -110,12 +110,12 @@ export function buildClientPrintHtml({ client = {}, settings = {}, orders = [], 
 
         <section class="relations">
           <h2>Commandes du client</h2>
-          ${clientOrders.length ? `<table><thead><tr><th>N° commande</th><th>Date</th><th>Statut</th><th>Total</th></tr></thead><tbody>${clientOrders.map((order) => `<tr><td>${escapeHtml(order.number || "—")}</td><td>${escapeHtml(formatISODate(order.issueDate))}</td><td>${escapeHtml(orderStatus[order.status] || order.status || "—")}</td><td>${escapeHtml(formatMoney(order.total, order.currency || "EUR"))}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">Aucune commande enregistrée.</div>`}
+          ${clientOrders.length ? `<table><thead><tr><th>N° commande</th><th>Date</th><th>Statut</th><th>Total</th></tr></thead><tbody>${clientOrders.map((order) => `<tr><td>${escapeHtml(order.number || "—")}</td><td>${escapeHtml(formatISODate(order.issueDate))}</td><td>${escapeHtml(orderStatus[order.status] || order.status || "—")}</td><td>${escapeHtml(formatMoney(order.total, order.currency || "USD"))}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">Aucune commande enregistrée.</div>`}
         </section>
 
         <section class="relations">
           <h2>Factures du client</h2>
-          ${clientInvoices.length ? `<table><thead><tr><th>N° facture</th><th>Date</th><th>Statut</th><th>Total</th></tr></thead><tbody>${clientInvoices.map((invoice) => `<tr><td>${escapeHtml(invoice.number || "—")}</td><td>${escapeHtml(formatISODate(invoice.issueDate))}</td><td>${escapeHtml(invoicePaymentStatusLabel(invoice))}</td><td>${escapeHtml(formatMoney(invoice.total, invoice.currency || "EUR"))}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">Aucune facture enregistrée.</div>`}
+          ${clientInvoices.length ? `<table><thead><tr><th>N° facture</th><th>Date</th><th>Statut</th><th>Total</th></tr></thead><tbody>${clientInvoices.map((invoice) => `<tr><td>${escapeHtml(invoice.number || "—")}</td><td>${escapeHtml(formatISODate(invoice.issueDate))}</td><td>${escapeHtml(invoicePaymentStatusLabel(invoice))}</td><td>${escapeHtml(formatMoney(invoice.total, invoice.currency || "USD"))}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">Aucune facture enregistrée.</div>`}
         </section>
 
         <div class="notes">Cette fiche récapitule les informations enregistrées dans la base clients.</div>

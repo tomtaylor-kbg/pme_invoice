@@ -75,7 +75,7 @@ export function InvoicesPage() {
   const isVatActive = taxRateVal > 0;
   const taxAmountVal = invoiceTotalHT * (taxRateVal / 100);
   const invoiceTotalTTC = invoiceTotalHT + taxAmountVal;
-  const selectedCurrency = forms.invoice.currency || "EUR";
+  const selectedCurrency = forms.invoice.currency || "USD";
 
   const selectedClient = data.clients.find((client) => client.id === forms.invoice.clientId) || (forms.invoice.clientMode === "manual" && forms.invoice.manualClientName.trim() ? {
     firstName: forms.invoice.manualClientName.trim().split(/\s+/)[0],
@@ -174,7 +174,7 @@ export function InvoicesPage() {
 
   function changeInvoiceCurrency(nextCurrency) {
     setForms((current) => {
-      const previousCurrency = current.invoice.currency || "EUR";
+      const previousCurrency = current.invoice.currency || "USD";
       const lines = (current.invoice.lines?.length ? current.invoice.lines : [createInvoiceLineDraft()]).map((line) => ({
         ...line,
         unitPrice: line.unitPrice === "" ? "" : String(Number(convertCurrencyAmount(line.unitPrice, previousCurrency, nextCurrency, workspaceSettings.exchangeRateCdfPerUsd)).toFixed(2))
@@ -440,7 +440,6 @@ export function InvoicesPage() {
               value={forms.invoice.currency}
               onChange={(event) => changeInvoiceCurrency(event.target.value)}
             >
-              <option value="EUR">EUR</option>
               <option value="USD">USD</option>
               <option value="CDF">CDF</option>
             </select>

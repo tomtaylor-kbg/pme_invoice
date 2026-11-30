@@ -62,7 +62,7 @@ async function getDailyCollectedAmounts(paymentModel, day, nextDay, workspaceId)
   try {
     const payments = await paymentModel.findMany({ where: { workspaceId, paidAt: { gte: day, lt: nextDay } }, select: { amount: true, invoice: { select: { currency: true } } } });
     return payments.reduce((totals, payment) => {
-      const currency = payment.invoice?.currency || "EUR";
+      const currency = payment.invoice?.currency || "USD";
       totals[currency] = Number(totals[currency] || 0) + Number(payment.amount || 0);
       return totals;
     }, {});

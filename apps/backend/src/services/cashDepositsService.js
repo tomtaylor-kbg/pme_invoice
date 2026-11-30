@@ -33,8 +33,8 @@ async function validateCashDeposit(prisma, id, userId, workspaceId) {
     if (deposit.status !== "draft") throw new Error("Seul un versement en brouillon peut être validé.");
     const session = await tx.cashRegisterSession.findFirst({ where: { id: deposit.cashSessionId || "", workspaceId, status: "open" }, include: { movements: true } });
     if (!session) throw new Error("La session de caisse du versement n’est plus ouverte.");
-    const balances = session.openingBalances && typeof session.openingBalances === "object" ? Object.fromEntries(Object.entries(session.openingBalances).map(([key, value]) => [key, Number(value || 0)])) : { [session.currency || "EUR"]: Number(session.openingBalance || 0) };
-    for (const movement of session.movements) { const currency = movement.currency || session.currency || "EUR"; balances[currency] = Number(balances[currency] || 0) + (movement.type === "in" ? Number(movement.amount) : -Number(movement.amount)); }
+    const balances = session.openingBalances && typeof session.openingBalances === "object" ? Object.fromEntries(Object.entries(session.openingBalances).map(([key, value]) => [key, Number(value || 0)])) : { [session.currency || "USD"]: Number(session.openingBalance || 0) };
+    for (const movement of session.movements) { const currency = movement.currency || session.currency || "USD"; balances[currency] = Number(balances[currency] || 0) + (movement.type === "in" ? Number(movement.amount) : -Number(movement.amount)); }
     const amounts = [{ currency: "CDF", amount: deposit.amountCdf ?? (deposit.currency === "CDF" ? deposit.amount : 0) }, { currency: "USD", amount: deposit.amountUsd ?? (deposit.currency === "USD" ? deposit.amount : 0) }].filter(({ amount }) => Number(amount || 0) > 0);
     for (const { currency, amount } of amounts) {
       const available = Number(balances[currency] || 0);

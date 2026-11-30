@@ -6,9 +6,9 @@ import { formatDate } from "../../utils/formatters";
 import { buildInvoicePrintHtml } from "../../utils/print/invoicePrintA4";
 
 const blankLine = () => ({ description: "", orderedQuantity: "1", quantity: "1", unitPrice: "0" });
-const currencies = ["EUR", "USD", "CDF"];
+const currencies = ["USD", "CDF"];
 function clientName(client) { return client?.company || [client?.firstName, client?.lastName].filter(Boolean).join(" ") || "Client"; }
-function emptyForm(clients, defaultCurrency = "EUR") { return { number: "", clientId: clients[0]?.id || "", currency: currencies.includes(defaultCurrency) ? defaultCurrency : "EUR", issueDate: new Date().toISOString().slice(0, 10), orderReference: "", notes: "", lines: [blankLine()] }; }
+function emptyForm(clients, defaultCurrency = "USD") { return { number: "", clientId: clients[0]?.id || "", currency: currencies.includes(defaultCurrency) ? defaultCurrency : "USD", issueDate: new Date().toISOString().slice(0, 10), orderReference: "", notes: "", lines: [blankLine()] }; }
 
 export function DeliveryNotesPage() {
   const { data, loading, saveDeliveryNote, removeDeliveryNote, invoiceDeliveryNote, refreshDeliveryNotes, workspaceSettings } = useWorkspace();
@@ -19,7 +19,7 @@ export function DeliveryNotesPage() {
   const [editingId, setEditingId] = useState(null);
   useEffect(() => { refreshDeliveryNotes().catch(() => {}); }, []);
   function openCreate() { setEditingId(null); setError(""); setForm(emptyForm(data.clients, workspaceSettings.defaultCurrency)); setOpen(true); }
-  function openEdit(note) { setEditingId(note.id); setError(""); setForm({ number: note.number || "", clientId: note.clientId, currency: note.currency || workspaceSettings.defaultCurrency || "EUR", issueDate: note.issueDate.slice(0, 10), orderReference: note.orderReference || "", notes: note.notes || "", lines: note.lines.map((line) => ({ description: line.description, orderedQuantity: String(line.orderedQuantity ?? line.quantity), quantity: String(line.quantity), unitPrice: String(line.unitPrice || 0) })) }); setOpen(true); }
+  function openEdit(note) { setEditingId(note.id); setError(""); setForm({ number: note.number || "", clientId: note.clientId, currency: note.currency || workspaceSettings.defaultCurrency || "USD", issueDate: note.issueDate.slice(0, 10), orderReference: note.orderReference || "", notes: note.notes || "", lines: note.lines.map((line) => ({ description: line.description, orderedQuantity: String(line.orderedQuantity ?? line.quantity), quantity: String(line.quantity), unitPrice: String(line.unitPrice || 0) })) }); setOpen(true); }
   function closeEditor() { setOpen(false); setError(""); }
   function setLine(index, key, value) { setForm((current) => ({ ...current, lines: current.lines.map((line, lineIndex) => lineIndex === index ? { ...line, [key]: value } : line) })); }
   async function save(event) { event.preventDefault(); setError(""); try { const lines = form.lines.filter((line) => line.description.trim()).map((line) => ({ ...line, orderedQuantity: Number(line.orderedQuantity), quantity: Number(line.quantity), unitPrice: Number(line.unitPrice) })); await saveDeliveryNote({ ...form, lines }, editingId); closeEditor(); } catch (saveError) { setError(saveError.message); } }
@@ -28,7 +28,7 @@ export function DeliveryNotesPage() {
     if (!printWindow) return;
     printWindow.document.open();
     printWindow.document.write(buildInvoicePrintHtml({
-      invoice: { ...note, documentType: "delivery-note", currency: note.currency || workspaceSettings.defaultCurrency || "EUR", taxRate: 0 },
+      invoice: { ...note, documentType: "delivery-note", currency: note.currency || workspaceSettings.defaultCurrency || "USD", taxRate: 0 },
       client: note.client,
       creator: note.creator,
       settings: workspaceSettings

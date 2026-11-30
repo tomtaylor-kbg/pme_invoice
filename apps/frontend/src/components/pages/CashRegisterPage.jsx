@@ -5,11 +5,11 @@ import { CashSubtabs, DataLoadingState, OverlayActionButton, OverlayDialog, Over
 import { money } from "../../utils/formatters";
 import { buildCashDailyReportPrintHtml } from "../../utils/print/cashDailyReportPrint";
 
-const currencies = [["EUR", "Euro"], ["USD", "Dollar américain"], ["CDF", "Franc congolais"]];
+const currencies = [["USD", "Dollar américain"], ["CDF", "Franc congolais"]];
 
 export function CashRegisterPage() {
   const { token, data, user, workspaceSettings, notifySuccess, notifyError } = useWorkspace();
-  const defaultCurrency = workspaceSettings.defaultCurrency || "EUR";
+  const defaultCurrency = workspaceSettings.defaultCurrency || "USD";
   const [session, setSession] = useState(undefined);
   const [report, setReport] = useState(null);
   const [carryForward, setCarryForward] = useState(null);
@@ -18,7 +18,7 @@ export function CashRegisterPage() {
   const [movementOpen, setMovementOpen] = useState(false);
   const [opening, setOpening] = useState("");
   const [openingBalances, setOpeningBalances] = useState({});
-  const [currency, setCurrency] = useState(currencies.some(([value]) => value === defaultCurrency) ? defaultCurrency : "EUR");
+  const [currency, setCurrency] = useState(currencies.some(([value]) => value === defaultCurrency) ? defaultCurrency : "USD");
   const [closingBalances, setClosingBalances] = useState({});
   const [movement, setMovement] = useState({ type: "in", currency: defaultCurrency, amount: "", description: "", needRequestId: "" });
   const [needRequests, setNeedRequests] = useState([]);

@@ -14,7 +14,7 @@ function normalizeCashDisbursement(data = {}) {
   const settlementAmount = kind === "external_deposit" ? toNumber(data.settlementAmount, 0) : null;
   return {
     amount: new Prisma.Decimal(amount.toFixed(2)),
-    currency: String(data.currency || "EUR").trim().toUpperCase(),
+    currency: ["CDF", "USD"].includes(String(data.currency || "").trim().toUpperCase()) ? String(data.currency).trim().toUpperCase() : "USD",
     kind,
     settlementAmount: settlementAmount ? new Prisma.Decimal(settlementAmount.toFixed(2)) : null,
     settlementCurrency: kind === "external_deposit" ? "USD" : null,

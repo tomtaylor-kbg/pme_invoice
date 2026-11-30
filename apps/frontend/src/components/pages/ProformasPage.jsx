@@ -149,7 +149,7 @@ export function ProformasPage() {
         {selected && <label className="invoice-form-field">Statut<select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}><option value="draft">Brouillon</option><option value="sent">Envoyée</option><option value="accepted">Acceptée</option><option value="rejected">Refusée</option></select></label>}
         <label className="invoice-form-field">Date<input type="date" required value={form.issueDate} onChange={(event) => setForm({ ...form, issueDate: event.target.value })} /></label>
         <label className="invoice-form-field">Valide jusqu’au<input type="date" required value={form.validUntil} onChange={(event) => setForm({ ...form, validUntil: event.target.value })} /></label>
-        <label className="invoice-form-field">Devise<select value={form.currency} onChange={(event) => setForm({ ...form, currency: event.target.value })}><option value="CDF">CDF</option><option value="USD">USD</option><option value="EUR">EUR</option></select></label>
+        <label className="invoice-form-field">Devise<select value={form.currency} onChange={(event) => setForm({ ...form, currency: event.target.value })}><option value="CDF">CDF</option><option value="USD">USD</option></select></label>
         <label className="invoice-form-field">TVA (%)<input type="number" min="0" step="0.01" value={form.taxRate} onChange={(event) => setForm({ ...form, taxRate: event.target.value })} /></label>
         <div className="proforma-lines"><h3>Articles / prestations</h3>{form.lines.map((line, index) => <div className="proforma-line" key={index}>
           <label>Description<input required value={line.description} onChange={(event) => setLine(index, "description", event.target.value)} /></label>

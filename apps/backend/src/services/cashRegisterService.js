@@ -14,9 +14,9 @@ function serializeSession(session) {
   const movements = (session.movements || []).map((movement) => ({ ...movement, amount: Number(movement.amount), createdAt: movement.createdAt.toISOString() }));
   const openingBalances = session.openingBalances && typeof session.openingBalances === "object"
     ? session.openingBalances
-    : { [session.currency || "EUR"]: Number(session.openingBalance || 0) };
+    : { [session.currency || "USD"]: Number(session.openingBalance || 0) };
   const expectedBalances = movements.reduce((balances, movement) => {
-    const currency = movement.currency || session.currency || "EUR";
+    const currency = movement.currency || session.currency || "USD";
     const sign = movement.type === "in" ? 1 : -1;
     balances[currency] = Number(balances[currency] || 0) + sign * Number(movement.amount || 0);
     return balances;
@@ -24,12 +24,12 @@ function serializeSession(session) {
   return {
     ...session,
     businessDate: businessDateLabel(session.businessDate || session.openedAt),
-    currency: session.currency || "EUR",
+    currency: session.currency || "USD",
     openingBalances,
     openingBalance: Number(session.openingBalance),
     expectedBalances,
     closingBalance: session.closingBalance === null ? null : Number(session.closingBalance),
-    expectedBalance: Number(expectedBalances[session.currency || "EUR"] || 0),
+    expectedBalance: Number(expectedBalances[session.currency || "USD"] || 0),
     openedAt: session.openedAt.toISOString(),
     closedAt: session.closedAt?.toISOString() || null,
     createdAt: session.createdAt.toISOString(),
@@ -56,7 +56,7 @@ async function openSession(prisma, userId, data = {}, workspaceId) {
     error.code = "CASH_SESSION_CLOSED";
     throw error;
   }
-  const currency = String(data.currency || "EUR").trim().toUpperCase();
+  const currency = ["CDF", "USD"].includes(String(data.currency || "").trim().toUpperCase()) ? String(data.currency).trim().toUpperCase() : "USD";
   const openingBalance = Number(data.openingBalance || 0);
   const openingBalances = data.openingBalances && typeof data.openingBalances === "object" ? data.openingBalances : { [currency]: openingBalance };
   const session = await prisma.cashRegisterSession.create({ data: { workspaceId, userId, businessDate: day, currency, openingBalance: new Prisma.Decimal(openingBalance), openingBalances, notes: data.notes || null }, include });
@@ -73,7 +73,7 @@ async function getCarryForward(prisma, userId, workspaceId) {
   if (!previous) return { sourceDate: null, balances: {} };
   const balances = previous.closingBalances && typeof previous.closingBalances === "object"
     ? Object.fromEntries(Object.entries(previous.closingBalances).map(([currency, amount]) => [String(currency).toUpperCase(), Number(amount || 0)]))
-    : { [previous.currency || "EUR"]: Number(previous.closingBalance || 0) };
+    : { [previous.currency || "USD"]: Number(previous.closingBalance || 0) };
   return { sourceDate: businessDateLabel(previous.businessDate), balances };
 }
 
@@ -88,7 +88,7 @@ async function getDailyReport(prisma, user, value = new Date(), workspaceId) {
       report.totals[currency] = Number(report.totals[currency] || 0) + Number(amount || 0);
     }
     for (const movement of (session.movements || []).filter((item) => item.createdAt >= day.toISOString() && item.createdAt < nextDay.toISOString())) {
-      const currency = movement.currency || session.currency || "EUR";
+      const currency = movement.currency || session.currency || "USD";
       const amount = Number(movement.amount || 0);
       const target = movement.type === "in" ? report.inTotals : (movement.cashDepositId || movement.cashDisbursement?.kind === "external_deposit") ? report.depositTotals : report.outTotals;
       target[currency] = Number(target[currency] || 0) + amount;
@@ -109,7 +109,7 @@ async function getMonthlyReport(prisma, user, value = new Date(), workspaceId) {
   const report = { period: `${year}-${String(month + 1).padStart(2, "0")}`, sessions: sessions.map(serializeSession), inTotals: {}, outTotals: {}, depositTotals: {}, netTotals: {} };
   for (const session of report.sessions) {
     for (const movement of (session.movements || []).filter((item) => item.createdAt >= start.toISOString() && item.createdAt < end.toISOString())) {
-      const currency = movement.currency || session.currency || "EUR";
+      const currency = movement.currency || session.currency || "USD";
       const amount = Number(movement.amount || 0);
       const target = movement.type === "in" ? report.inTotals : (movement.cashDepositId || movement.cashDisbursement?.kind === "external_deposit") ? report.depositTotals : report.outTotals;
       target[currency] = Number(target[currency] || 0) + amount;
@@ -129,8 +129,8 @@ async function getReportHistory(prisma, user, pagination = null, workspaceId) {
   const items = sessions.map((session) => ({
     id: session.id,
     date: businessDateLabel(session.businessDate),
-    currency: session.currency || "EUR",
-    closingBalances: session.closingBalances && typeof session.closingBalances === "object" ? session.closingBalances : { [session.currency || "EUR"]: Number(session.closingBalance || 0) },
+    currency: session.currency || "USD",
+    closingBalances: session.closingBalances && typeof session.closingBalances === "object" ? session.closingBalances : { [session.currency || "USD"]: Number(session.closingBalance || 0) },
     openedAt: session.openedAt.toISOString(),
     closedAt: session.closedAt?.toISOString() || null,
     operator: session.operator
@@ -150,7 +150,7 @@ async function closeSession(prisma, id, userId, data = {}, workspaceId) {
     const numericAmount = Number(amount);
     if (!Number.isFinite(numericAmount) || numericAmount < 0) throw new Error(`Le fonds final ${currency} est invalide.`);
     return [String(currency).toUpperCase(), numericAmount];
-  })) : { [session.currency || "EUR"]: closingBalance };
+  })) : { [session.currency || "USD"]: closingBalance };
   const updated = await prisma.cashRegisterSession.update({ where: { id }, data: { status: "closed", closedAt: new Date(), closingBalance, closingBalances, expectedBalance: current.expectedBalance, expectedBalances: current.expectedBalances, notes: data.notes ?? session.notes }, include });
   return serializeSession(updated);
 }
@@ -165,7 +165,7 @@ async function addMovement(prisma, userId, data = {}, workspaceId) {
   }
   if (data.type === "out") throw new Error("Les sorties doivent être enregistrées via un bon de décaissement.");
   const type = "in";
-  const currency = String(data.currency || session.currency || "EUR").trim().toUpperCase();
+  const currency = ["CDF", "USD"].includes(String(data.currency || session.currency || "").trim().toUpperCase()) ? String(data.currency || session.currency).trim().toUpperCase() : "USD";
   const movement = await prisma.cashRegisterMovement.create({ data: { workspaceId, sessionId: session.id, userId, type, amount: new Prisma.Decimal(data.amount || 0), currency, description: String(data.description || "Mouvement de caisse").trim() } });
   return { ...movement, amount: Number(movement.amount), createdAt: movement.createdAt.toISOString() };
 }

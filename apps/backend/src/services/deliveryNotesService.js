@@ -3,7 +3,7 @@ const { paginateResult } = require("../utils/pagination");
 const { toNumber } = require("../utils/number");
 const { createInvoice } = require("./invoicesService");
 
-const DELIVERY_CURRENCIES = new Set(["EUR", "USD", "CDF"]);
+const DELIVERY_CURRENCIES = new Set(["USD", "CDF"]);
 
 function serializeDeliveryNote(note) {
   const customer = note.client || (note.customerName || note.customerCompany || note.customerEmail || note.customerPhone || note.customerAddress
@@ -63,7 +63,7 @@ async function createDeliveryNote(prisma, data, userId, workspaceId) {
         userId: userId || null,
         orderId: data.orderId || null,
         issueDate,
-        currency: DELIVERY_CURRENCIES.has(String(data.currency || "").toUpperCase()) ? String(data.currency).toUpperCase() : "EUR",
+        currency: DELIVERY_CURRENCIES.has(String(data.currency || "").toUpperCase()) ? String(data.currency).toUpperCase() : "USD",
         deliveryAddress: String(data.deliveryAddress || "").trim() || null,
         orderReference: String(data.orderReference || "").trim() || null,
         deliveredBy: String(data.deliveredBy || "").trim() || null,
@@ -93,7 +93,7 @@ async function updateDeliveryNote(prisma, id, data, workspaceId) {
   }
   const lines = Array.isArray(data.lines) ? data.lines.map((line) => ({ description: String(line.description || "").trim(), orderedQuantity: Math.max(0, Math.floor(toNumber(line.orderedQuantity ?? line.quantity, 0))), quantity: Math.max(1, Math.floor(toNumber(line.quantity, 1))), unit: String(line.unit || "unité").trim() || "unité", unitPrice: new Prisma.Decimal(Math.max(0, toNumber(line.unitPrice, 0))) })) : current.lines;
   await prisma.$transaction(async (tx) => {
-    await tx.deliveryNote.update({ where: { id }, data: { ...(data.number !== undefined ? { number: String(data.number || "").trim() } : {}), ...(data.clientId !== undefined ? { clientId: data.clientId || null, customerName: null, customerCompany: null, customerEmail: null, customerPhone: null, customerAddress: null } : {}), ...(data.manualClientName !== undefined || data.customerName !== undefined ? { clientId: null, customerName: String(data.manualClientName || data.customerName || "").trim() || null, customerCompany: String(data.manualClientCompany || data.customerCompany || "").trim() || null, customerEmail: String(data.manualClientEmail || data.customerEmail || "").trim() || null, customerPhone: String(data.manualClientPhone || data.customerPhone || "").trim() || null, customerAddress: String(data.manualClientAddress || data.customerAddress || "").trim() || null } : {}), ...(data.orderId !== undefined ? { orderId: data.orderId || null } : {}), ...(data.issueDate ? { issueDate: new Date(data.issueDate) } : {}), ...(data.currency !== undefined ? { currency: DELIVERY_CURRENCIES.has(String(data.currency || "").toUpperCase()) ? String(data.currency).toUpperCase() : "EUR" } : {}), ...(data.status ? { status: data.status } : {}), ...(data.deliveryAddress !== undefined ? { deliveryAddress: String(data.deliveryAddress || "").trim() || null } : {}), ...(data.orderReference !== undefined ? { orderReference: String(data.orderReference || "").trim() || null } : {}), ...(data.deliveredBy !== undefined ? { deliveredBy: String(data.deliveredBy || "").trim() || null } : {}), ...(data.receivedBy !== undefined ? { receivedBy: String(data.receivedBy || "").trim() || null } : {}), ...(data.notes !== undefined ? { notes: String(data.notes || "").trim() || null } : {}), totalItems: lines.reduce((sum, line) => sum + line.quantity, 0) } });
+    await tx.deliveryNote.update({ where: { id }, data: { ...(data.number !== undefined ? { number: String(data.number || "").trim() } : {}), ...(data.clientId !== undefined ? { clientId: data.clientId || null, customerName: null, customerCompany: null, customerEmail: null, customerPhone: null, customerAddress: null } : {}), ...(data.manualClientName !== undefined || data.customerName !== undefined ? { clientId: null, customerName: String(data.manualClientName || data.customerName || "").trim() || null, customerCompany: String(data.manualClientCompany || data.customerCompany || "").trim() || null, customerEmail: String(data.manualClientEmail || data.customerEmail || "").trim() || null, customerPhone: String(data.manualClientPhone || data.customerPhone || "").trim() || null, customerAddress: String(data.manualClientAddress || data.customerAddress || "").trim() || null } : {}), ...(data.orderId !== undefined ? { orderId: data.orderId || null } : {}), ...(data.issueDate ? { issueDate: new Date(data.issueDate) } : {}), ...(data.currency !== undefined ? { currency: DELIVERY_CURRENCIES.has(String(data.currency || "").toUpperCase()) ? String(data.currency).toUpperCase() : "USD" } : {}), ...(data.status ? { status: data.status } : {}), ...(data.deliveryAddress !== undefined ? { deliveryAddress: String(data.deliveryAddress || "").trim() || null } : {}), ...(data.orderReference !== undefined ? { orderReference: String(data.orderReference || "").trim() || null } : {}), ...(data.deliveredBy !== undefined ? { deliveredBy: String(data.deliveredBy || "").trim() || null } : {}), ...(data.receivedBy !== undefined ? { receivedBy: String(data.receivedBy || "").trim() || null } : {}), ...(data.notes !== undefined ? { notes: String(data.notes || "").trim() || null } : {}), totalItems: lines.reduce((sum, line) => sum + line.quantity, 0) } });
     if (Array.isArray(data.lines)) { await tx.deliveryNoteLine.deleteMany({ where: { deliveryNoteId: id } }); await tx.deliveryNoteLine.createMany({ data: lines.map((line) => ({ ...line, deliveryNoteId: id })) }); }
   }, { maxWait: 10000, timeout: 15000 });
   return serializeDeliveryNote(await prisma.deliveryNote.findUnique({ where: { id }, include: noteInclude() }));
@@ -108,7 +108,7 @@ async function convertDeliveryNote(prisma, id, userId, workspaceId) {
   if (note.invoiceLinks?.length) return note.invoiceLinks[0].invoice;
   const settings = await prisma.workspaceSetting.findFirst({ where: { workspaceId } });
   const invoice = await createInvoice(prisma, {
-    clientId: note.clientId, customerName: note.customerName, customerCompany: note.customerCompany, customerEmail: note.customerEmail, customerPhone: note.customerPhone, customerAddress: note.customerAddress, userId: userId || note.userId, status: "draft", currency: note.currency || settings?.defaultCurrency || "EUR",
+    clientId: note.clientId, customerName: note.customerName, customerCompany: note.customerCompany, customerEmail: note.customerEmail, customerPhone: note.customerPhone, customerAddress: note.customerAddress, userId: userId || note.userId, status: "draft", currency: note.currency || settings?.defaultCurrency || "USD",
     issueDate: new Date().toISOString().slice(0, 10), dueDate: new Date(Date.now() + Number(settings?.paymentTermsDays || 30) * 86400000).toISOString().slice(0, 10),
     taxRate: Number(settings?.vatRate || 20), prefix: settings?.invoicePrefix || "FAC",
     notes: note.orderReference ? `Bon de livraison ${note.number} · Commande ${note.orderReference}` : `Bon de livraison ${note.number}`,

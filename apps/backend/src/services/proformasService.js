@@ -115,7 +115,7 @@ async function createProforma(prisma, data, userId, workspaceId) {
         workspaceId,
         ...customer,
         userId: userId || null,
-        currency: data.currency || "EUR",
+        currency: ["CDF", "USD"].includes(String(data.currency || "").toUpperCase()) ? String(data.currency).toUpperCase() : "USD",
         issueDate,
         validUntil,
         total: new Prisma.Decimal(calculateTotal(lines, data.taxRate)),

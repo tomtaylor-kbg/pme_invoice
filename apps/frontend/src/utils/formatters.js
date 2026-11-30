@@ -11,12 +11,12 @@ export function slug(value) {
     .replace(/^-+|-+$/g, "");
 }
 
-export function formatMoney(value, currency = "EUR") {
+export function formatMoney(value, currency = "USD") {
   const number = Number(value || 0);
   return new Intl.NumberFormat("fr-FR", { style: "currency", currency }).format(number);
 }
 
-export function money(value, currency = "EUR") {
+export function money(value, currency = "USD") {
   return formatMoney(value, currency);
 }
 
@@ -242,7 +242,7 @@ export function buildCsv(rows = [], headers = []) {
 export function buildInvoicesCsv(invoices = []) {
   return buildCsv(
     invoices.map((invoice) => {
-      const currency = invoice.currency || "EUR";
+      const currency = invoice.currency || "USD";
       const totalTTC = Number(invoice.total || 0);
       const taxRate = Number(invoice.taxRate ?? 20);
       const totalHT = Array.isArray(invoice.lines) && invoice.lines.length

@@ -9,7 +9,7 @@ function validateNeedRequest(data = {}) {
     if (!Number.isFinite(Number(line.quantity)) || Number(line.quantity) <= 0) return "La quantité doit être positive.";
     if (!Number.isFinite(Number(line.unitPrice)) || Number(line.unitPrice) < 0) return "Le prix estimatif doit être valide.";
   }
-  if (!/^[A-Z]{3}$/.test(String(data.currency || "EUR").toUpperCase())) return "La devise doit être un code ISO à trois lettres.";
+  if (!["CDF", "USD"].includes(String(data.currency || "USD").toUpperCase())) return "La devise doit être CDF ou USD.";
   const date = new Date(data.issueDate);
   if (!data.issueDate || Number.isNaN(date.getTime())) return "La date du besoin est invalide.";
   return null;

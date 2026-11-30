@@ -56,7 +56,7 @@ async function createNeedRequest(prisma, data, userId, workspaceId) {
         purpose: String(data.purpose).trim(),
         priority: ["low", "normal", "high", "urgent"].includes(data.priority) ? data.priority : "normal",
         issueDate,
-        currency: String(data.currency || "EUR").toUpperCase(),
+        currency: ["CDF", "USD"].includes(String(data.currency || "").toUpperCase()) ? String(data.currency).toUpperCase() : "USD",
         total: new Prisma.Decimal(totalOf(lines)),
         notes: String(data.notes || "").trim() || null,
         lines: { create: lines }
@@ -74,7 +74,7 @@ async function updateNeedRequest(prisma, id, data, workspaceId) {
   const lines = normalizeLines(data.lines);
   const updated = await prisma.$transaction(async (tx) => {
     await tx.needRequestLine.deleteMany({ where: { needRequestId: id } });
-    return tx.needRequest.update({ where: { id }, data: { department: String(data.department).trim(), purpose: String(data.purpose).trim(), priority: ["low", "normal", "high", "urgent"].includes(data.priority) ? data.priority : "normal", issueDate: new Date(data.issueDate), currency: String(data.currency || "EUR").toUpperCase(), total: new Prisma.Decimal(totalOf(lines)), notes: String(data.notes || "").trim() || null, lines: { create: lines } }, include });
+    return tx.needRequest.update({ where: { id }, data: { department: String(data.department).trim(), purpose: String(data.purpose).trim(), priority: ["low", "normal", "high", "urgent"].includes(data.priority) ? data.priority : "normal", issueDate: new Date(data.issueDate), currency: ["CDF", "USD"].includes(String(data.currency || "").toUpperCase()) ? String(data.currency).toUpperCase() : "USD", total: new Prisma.Decimal(totalOf(lines)), notes: String(data.notes || "").trim() || null, lines: { create: lines } }, include });
   });
   return serialize(updated);
 }

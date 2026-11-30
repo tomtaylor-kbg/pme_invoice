@@ -210,7 +210,7 @@ async function getInvoiceSummary(prisma, workspaceId) {
   const summary = { total: 0, amounts: {}, statuses: {} };
   for (const group of groups) {
     const status = group.status || "unknown";
-    const currency = group.currency || "EUR";
+    const currency = group.currency || "USD";
     const count = Number(group._count?._all || 0);
     const amount = Number(group._sum?.total || 0);
     summary.total += count;
@@ -311,7 +311,7 @@ async function createInvoice(prisma, data, workspaceId) {
         ...customer,
         userId: data.userId || null,
         status: data.status || "draft",
-        currency: data.currency || "EUR",
+        currency: ["CDF", "USD"].includes(String(data.currency || "").toUpperCase()) ? String(data.currency).toUpperCase() : "USD",
         issueDate,
         dueDate,
         total: new Prisma.Decimal(calculateInvoiceTotal(lines, taxRate)),

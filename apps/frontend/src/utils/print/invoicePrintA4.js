@@ -11,7 +11,7 @@ import {
 import { formatWorkspaceAddress, formatWorkspaceBankInfo, formatWorkspaceContact, formatWorkspaceLegalInfo } from "./invoicePrintShared";
 
 export function buildInvoicePrintHtml({ invoice, client, creator, director, settings = {} }) {
-  const currency = invoice?.currency || "EUR";
+  const currency = invoice?.currency || "USD";
   const isDeliveryNote = invoice?.documentType === "delivery-note";
   const lines = (Array.isArray(invoice?.lines) ? invoice.lines : []).filter(
     (line) => String(line?.description || "").trim() || Number(line?.quantity || 0) > 0 || Number(line?.unitPrice || 0) > 0

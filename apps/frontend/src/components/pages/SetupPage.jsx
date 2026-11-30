@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useWorkspace } from "../WorkspaceProvider";
 
-const CURRENCIES = ["CDF", "USD", "EUR"];
+const CURRENCIES = ["CDF", "USD"];
 
 export function SetupPage() {
   const { token, user, workspaceSettings, saveWorkspaceSettingsNow, notifySuccess, logout } = useWorkspace();
