@@ -68,7 +68,7 @@ function CashierDashboard({ orders, invoices, cashSession, refresh, navigate, is
   return <div className="page-shell dashboard-page cashier-dashboard">
     <header className="hero activity-header">
       <div><span className="eyebrow">Caisse</span><h1>Tableau de bord caissier</h1><p>Encaissez les commandes et suivez les remises à la production.</p></div>
-      <div className="hero-actions"><button className="secondary-button" type="button" onClick={refresh}>Rafraîchir</button><button className="primary-button" type="button" onClick={() => navigate("/orders?status=pending")}>Encaisser une commande</button></div>
+      <div className="hero-actions"><button className="secondary-button" type="button" onClick={refresh}>Rafraîchir</button><button className="secondary-button" type="button" onClick={() => navigate("/orders?status=pending")}>Encaisser une commande</button><button className="primary-button" type="button" onClick={() => navigate("/orders?new=1")}>＋ Nouvelle commande</button></div>
     </header>
     <div className="page-scroll">
       {isHydrating || loading ? <DataLoadingState label="Chargement de la caisse…" className="page-loading-state" /> : <>
