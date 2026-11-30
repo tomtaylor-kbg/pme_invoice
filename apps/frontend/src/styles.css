@@ -4849,15 +4849,19 @@ tbody tr:hover {
 
 .tools-tabs {
   display: flex;
-  gap: 6px;
-  margin-bottom: 20px;
-  padding: 5px;
-  background: var(--soft);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  width: fit-content;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+  margin-bottom: 16px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  width: 100%;
   max-width: 100%;
   overflow-x: auto;
+  scrollbar-width: thin;
 }
 
 .tools-tab-btn {
@@ -4865,16 +4869,17 @@ tbody tr:hover {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  flex: 1 1 0;
-  min-width: 118px;
-  min-height: 38px;
-  padding: 8px 12px;
+  flex: 0 0 auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 11px 14px 10px;
   border: 0;
-  border-radius: 8px;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
   background: transparent;
   color: var(--muted);
-  font-size: 0.86rem;
-  font-weight: 600;
+  font-size: 0.9rem;
+  font-weight: 650;
   cursor: pointer;
   white-space: nowrap;
   transition: all 0.15s ease;
@@ -4882,13 +4887,11 @@ tbody tr:hover {
 
 .tools-tab-btn:hover {
   color: var(--text);
-  background: var(--soft);
 }
 
 .tools-tab-btn.active {
-  color: #fff;
-  background: var(--accent-color);
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.35);
+  color: var(--text);
+  border-bottom-color: var(--accent-color);
 }
 
 .tools-tab-icon {

@@ -15,15 +15,20 @@ const { hashPassword } = require("../src/utils/password");
 
 const prisma = new PrismaClient();
 const demoMode = process.argv.includes("--demo");
+const MAIN_ORGANIZATION_ID = "org_main";
+const MAIN_WORKSPACE_ID = "bureau_main";
+const MAIN_WORKSPACE_CODE = "MAIN";
+const WORKSPACE_SETTINGS_ID = "singleton";
 
 const DEFAULT_WORKSPACE_SETTINGS = {
   setupCompleted: false,
   companyName: "Mon entreprise",
   companyAcronym: "",
   logoDataUrl: "",
-  businessSector: "Mon Secteur",
+  businessSector: "Imprimerie",
   vatRate: "20",
   defaultCurrency: "CDF",
+  exchangeRateCdfPerUsd: "2300",
   addressLine1: "",
   addressLine2: "",
   postalCode: "",
@@ -34,6 +39,8 @@ const DEFAULT_WORKSPACE_SETTINGS = {
   email: "",
   website: "",
   rccm: "",
+  bankNumber1: "",
+  bankNumber2: "",
   idNat: "",
   taxNumber: "",
   invoicePrefix: "FAC",
@@ -42,26 +49,28 @@ const DEFAULT_WORKSPACE_SETTINGS = {
 
 async function ensureWorkspaceSettings() {
   await prisma.workspaceSetting.upsert({
-    where: { id: "singleton" },
-    update: { workspaceId: "bureau_main" },
-    create: { id: "singleton", workspaceId: "bureau_main", ...DEFAULT_WORKSPACE_SETTINGS }
+    where: { id: WORKSPACE_SETTINGS_ID },
+    // Do not overwrite settings entered by the administrator when the seed is
+    // rerun. Only repair the link to the single initial Bureau.
+    update: { workspaceId: MAIN_WORKSPACE_ID },
+    create: { id: WORKSPACE_SETTINGS_ID, workspaceId: MAIN_WORKSPACE_ID, ...DEFAULT_WORKSPACE_SETTINGS }
   });
 }
 
 async function ensureMainOrganizationAndBureau() {
   await prisma.organization.upsert({
-    where: { id: "org_main" },
+    where: { id: MAIN_ORGANIZATION_ID },
     update: {},
-    create: { id: "org_main", name: "Organisation principale", status: "active" }
+    create: { id: MAIN_ORGANIZATION_ID, name: "Organisation principale", status: "active" }
   });
   await prisma.workspace.upsert({
-    where: { id: "bureau_main" },
+    where: { id: MAIN_WORKSPACE_ID },
     update: {},
     create: {
-      id: "bureau_main",
-      organizationId: "org_main",
+      id: MAIN_WORKSPACE_ID,
+      organizationId: MAIN_ORGANIZATION_ID,
       name: "Bureau principal",
-      code: "MAIN",
+      code: MAIN_WORKSPACE_CODE,
       type: "headquarters",
       status: "active",
       isDefault: true
@@ -73,10 +82,13 @@ async function ensureWorkspaceMemberships() {
   const users = await prisma.user.findMany({ select: { id: true, role: true, status: true } });
   for (const user of users) {
     await prisma.workspaceMembership.upsert({
-      where: { userId_workspaceId: { userId: user.id, workspaceId: "bureau_main" } },
+      where: { userId_workspaceId: { userId: user.id, workspaceId: MAIN_WORKSPACE_ID } },
       update: { role: user.role, status: user.status },
-      create: { userId: user.id, workspaceId: "bureau_main", role: user.role, status: user.status }
+      create: { userId: user.id, workspaceId: MAIN_WORKSPACE_ID, role: user.role, status: user.status }
     });
+  }
+  if (users.length) {
+    console.log(`Workspace memberships synchronized for ${users.length} user(s) in ${MAIN_WORKSPACE_CODE}.`);
   }
 }
 
@@ -113,18 +125,18 @@ async function ensureInitialAdmin() {
 async function ensureDemoInvoice(user) {
   const year = new Date().getFullYear();
   const number = `DEMO-${year}-0001`;
-  const existingInvoice = await prisma.invoice.findFirst({ where: { number, workspaceId: "bureau_main" } });
+  const existingInvoice = await prisma.invoice.findFirst({ where: { number, workspaceId: MAIN_WORKSPACE_ID } });
   if (existingInvoice) {
     console.log(`Demo invoice ${number} already exists; it was left unchanged.`);
     return;
   }
 
   const clientEmail = "contact@papeterie-exemple.com";
-  let client = await prisma.client.findFirst({ where: { email: clientEmail, workspaceId: "bureau_main" } });
+  let client = await prisma.client.findFirst({ where: { email: clientEmail, workspaceId: MAIN_WORKSPACE_ID } });
   if (!client) {
     client = await prisma.client.create({
       data: {
-        workspaceId: "bureau_main",
+        workspaceId: MAIN_WORKSPACE_ID,
         firstName: "Nadia",
         lastName: "Mbuya",
         company: "Papeterie Exemple",
@@ -140,7 +152,7 @@ async function ensureDemoInvoice(user) {
   await prisma.$transaction(async (tx) => {
     const invoice = await tx.invoice.create({
       data: {
-        workspaceId: "bureau_main",
+        workspaceId: MAIN_WORKSPACE_ID,
         number,
         clientId: client.id,
         userId: user?.id,
@@ -163,7 +175,7 @@ async function ensureDemoInvoice(user) {
     await tx.payment.create({
       data: {
         invoiceId: invoice.id,
-        workspaceId: "bureau_main",
+        workspaceId: MAIN_WORKSPACE_ID,
         userId: user?.id,
         amount: 1740,
         method: "bank_transfer",
@@ -174,13 +186,13 @@ async function ensureDemoInvoice(user) {
     });
 
     const counter = await tx.invoiceCounter.findUnique({
-        where: { workspaceId_prefix_year: { workspaceId: "bureau_main", prefix: "DEMO", year } }
+        where: { workspaceId_prefix_year: { workspaceId: MAIN_WORKSPACE_ID, prefix: "DEMO", year } }
     });
     const nextSequence = Math.max(counter?.currentSequence || 0, 1);
     await tx.invoiceCounter.upsert({
-      where: { workspaceId_prefix_year: { workspaceId: "bureau_main", prefix: "DEMO", year } },
+      where: { workspaceId_prefix_year: { workspaceId: MAIN_WORKSPACE_ID, prefix: "DEMO", year } },
       update: { currentSequence: nextSequence },
-      create: { workspaceId: "bureau_main", prefix: "DEMO", year, currentSequence: nextSequence }
+      create: { workspaceId: MAIN_WORKSPACE_ID, prefix: "DEMO", year, currentSequence: nextSequence }
     });
   });
   console.log(`Demo invoice ${number} created.`);

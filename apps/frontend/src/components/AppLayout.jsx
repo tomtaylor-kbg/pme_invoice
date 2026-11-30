@@ -176,10 +176,6 @@ export function AppLayout() {
           {workspaceSettings.logoDataUrl ? (
             <img className="brand-logo" src={workspaceSettings.logoDataUrl} alt={`Logo ${workspaceSettings.companyName || "de l’entreprise"}`} />
           ) : <span className="brand-mark" aria-hidden="true" />}
-          <div>
-            <strong title={workspaceSettings.companyName || "Mon entreprise"}>{workspaceSettings.companyName || "Mon entreprise"}</strong>
-            <p>{user ? `${displayName} · ${roleLabel}` : "Session active"}</p>
-          </div>
           <button
             className="sidebar-collapse-button"
             type="button"

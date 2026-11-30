@@ -22,9 +22,9 @@ jest.mock("../src/api", () => ({
 
 describe("InvoicesScreen integration", () => {
   test("loads invoices and filters unpaid invoices", async () => {
-    const { findByText, getByText, queryByText } = await render(<InvoicesScreen apiUrl="https://api.example.test" token="token" />);
+    const { getByText, queryByText } = await render(<InvoicesScreen apiUrl="https://api.example.test" token="token" />);
 
-    expect(await findByText("FACTURE-IMPAYEE")).toBeTruthy();
+    expect(getByText("FACTURE-IMPAYEE")).toBeTruthy();
     expect(getByText("FACTURE-PARTIELLE")).toBeTruthy();
     expect(getByText("FACTURE-PAYEE")).toBeTruthy();
 
@@ -37,9 +37,9 @@ describe("InvoicesScreen integration", () => {
   });
 
   test("filters partially paid invoices", async () => {
-    const { findByText, getByText, queryByText } = await render(<InvoicesScreen apiUrl="https://api.example.test" token="token" />);
+    const { getByText, queryByText } = await render(<InvoicesScreen apiUrl="https://api.example.test" token="token" />);
 
-    expect(await findByText("FACTURE-PARTIELLE")).toBeTruthy();
+    expect(getByText("FACTURE-PARTIELLE")).toBeTruthy();
     fireEvent.press(getByText("Partielles"));
 
     await waitFor(() => expect(queryByText("FACTURE-IMPAYEE")).toBeNull());
