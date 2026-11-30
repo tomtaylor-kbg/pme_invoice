@@ -1,16 +1,32 @@
 const { serializeClient } = require("../utils/serializers");
 const { paginateResult } = require("../utils/pagination");
 
-async function listClients(prisma, workspaceId, pagination = null) {
-  const clients = await prisma.client.findMany({
-    where: { workspaceId },
+async function listClients(prisma, workspaceId, pagination = null, filters = {}) {
+  const where = { workspaceId };
+  if (filters.status && ["active", "inactive"].includes(filters.status)) where.status = filters.status;
+  if (filters.clientType && ["individual", "company"].includes(filters.clientType)) where.clientType = filters.clientType;
+  const search = String(filters.search || "").trim();
+  if (search) where.OR = [
+    { firstName: { contains: search, mode: "insensitive" } },
+    { lastName: { contains: search, mode: "insensitive" } },
+    { company: { contains: search, mode: "insensitive" } },
+    { email: { contains: search, mode: "insensitive" } },
+    { phone: { contains: search, mode: "insensitive" } },
+    { city: { contains: search, mode: "insensitive" } }
+  ];
+  const query = prisma.client.findMany({
+    where,
     orderBy: { createdAt: "desc" },
     ...(pagination ? { skip: pagination.skip, take: pagination.take } : {}),
-    include: { _count: { select: { invoices: true, orders: true } } }
+    select: { id: true, firstName: true, lastName: true, email: true, phone: true, company: true, clientType: true, status: true, city: true, createdAt: true, updatedAt: true, _count: { select: { invoices: true, orders: true } } }
   });
 
+  const countPromise = pagination ? prisma.client.count({ where }) : null;
+  const clients = await query;
   const items = clients.map(serializeClient);
-  return pagination ? paginateResult(items, await prisma.client.count({ where: { workspaceId } }), pagination) : items;
+  if (!pagination) return items;
+  const total = await countPromise;
+  return paginateResult(items, total, pagination);
 }
 
 async function createClient(prisma, workspaceId, data) {

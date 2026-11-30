@@ -142,9 +142,25 @@ async function listOrders(prisma, user, pagination = null, filters = {}) {
           ]
         } : view === "assigned" ? { status: "assigned" } : {})
   };
-  const orders = await prisma.order.findMany({ where, orderBy: [{ status: "asc" }, { createdAt: "desc" }], ...(pagination ? { skip: pagination.skip, take: pagination.take } : {}), select: orderListSelect() });
+  if (filters.status && ["pending", "ready", "assigned", "processing", "blocked", "completed", "validated", "delivered", "invoiced", "cancelled"].includes(filters.status)) where.status = filters.status;
+  if (filters.priority && ["low", "normal", "high", "urgent"].includes(filters.priority)) where.priority = filters.priority;
+  if (filters.operatorId) where.operatorId = filters.operatorId;
+  const search = String(filters.search || "").trim();
+  if (search) where.AND = [{ OR: [
+    { number: { contains: search, mode: "insensitive" } },
+    { customerName: { contains: search, mode: "insensitive" } },
+    { customerCompany: { contains: search, mode: "insensitive" } },
+    { client: { is: { firstName: { contains: search, mode: "insensitive" } } } },
+    { client: { is: { lastName: { contains: search, mode: "insensitive" } } } },
+    { client: { is: { company: { contains: search, mode: "insensitive" } } } },
+    { lines: { some: { description: { contains: search, mode: "insensitive" } } } }
+  ] }];
+  const ordersQuery = prisma.order.findMany({ where, orderBy: [{ status: "asc" }, { createdAt: "desc" }], ...(pagination ? { skip: pagination.skip, take: pagination.take } : {}), select: orderListSelect() });
+  const countPromise = pagination ? prisma.order.count({ where }) : null;
+  const orders = await ordersQuery;
   const items = orders.map((order) => serializeOrderList(order, { hideAmount: ["order_operator", "order_manager"].includes(user?.role) }));
-  return pagination ? paginateResult(items, await prisma.order.count({ where }), pagination) : items;
+  if (!pagination) return items;
+  return paginateResult(items, await countPromise, pagination);
 }
 
 async function getOrder(prisma, id, user) {

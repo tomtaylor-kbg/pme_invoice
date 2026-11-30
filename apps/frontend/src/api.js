@@ -65,6 +65,9 @@ function listQuery(params = {}) {
   const query = new URLSearchParams();
   if (params.page !== undefined) query.set("page", String(params.page));
   if (params.pageSize !== undefined) query.set("pageSize", String(params.pageSize));
+  for (const key of ["status", "priority", "operatorId", "clientId", "search", "view", "date"]) {
+    if (params[key] !== undefined && params[key] !== null && String(params[key]).trim() !== "") query.set(key, String(params[key]));
+  }
   return query.toString() ? `?${query}` : "";
 }
 

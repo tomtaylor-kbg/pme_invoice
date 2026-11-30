@@ -178,25 +178,40 @@ async function syncOverdueInvoices(prisma, workspaceId) {
   return result.count;
 }
 
-async function listInvoices(prisma, workspaceId, pagination = null) {
+async function listInvoices(prisma, workspaceId, pagination = null, filters = {}) {
   await syncOverdueInvoices(prisma, workspaceId);
+  const where = { ...(workspaceId ? { workspaceId } : {}) };
+  if (filters.status && ["draft", "sent", "overdue", "paid", "cancelled"].includes(filters.status)) where.status = filters.status;
+  if (filters.clientId) where.clientId = filters.clientId;
+  const search = String(filters.search || "").trim();
+  if (search) where.OR = [
+    { number: { contains: search, mode: "insensitive" } },
+    { notes: { contains: search, mode: "insensitive" } },
+    { customerName: { contains: search, mode: "insensitive" } },
+    { customerCompany: { contains: search, mode: "insensitive" } },
+    { client: { is: { firstName: { contains: search, mode: "insensitive" } } } },
+    { client: { is: { lastName: { contains: search, mode: "insensitive" } } } },
+    { client: { is: { company: { contains: search, mode: "insensitive" } } } }
+  ];
 
   let invoices;
+  const countPromise = pagination ? prisma.invoice.count({ where }) : null;
   try {
-    invoices = await prisma.invoice.findMany({ where: workspaceId ? { workspaceId } : undefined, orderBy: { createdAt: "desc" }, ...(pagination ? { skip: pagination.skip, take: pagination.take } : {}), select: invoiceListSelect(prisma) });
+    const invoicesQuery = prisma.invoice.findMany({ where, orderBy: { createdAt: "desc" }, ...(pagination ? { skip: pagination.skip, take: pagination.take } : {}), select: invoiceListSelect(prisma) });
+    invoices = await invoicesQuery;
   } catch (error) {
     if (!isMissingPaymentTableError(error)) {
       throw error;
     }
-    invoices = await prisma.invoice.findMany({
-      where: workspaceId ? { workspaceId } : undefined,
+      invoices = await prisma.invoice.findMany({
+      where,
       orderBy: { createdAt: "desc" },
       ...(pagination ? { skip: pagination.skip, take: pagination.take } : {}), select: invoiceListSelect(prisma, false)
     });
   }
 
   const items = invoices.map(serializeInvoiceList);
-  return pagination ? paginateResult(items, await prisma.invoice.count({ where: workspaceId ? { workspaceId } : undefined }), pagination) : items;
+  return pagination ? paginateResult(items, await countPromise, pagination) : items;
 }
 
 async function getInvoiceSummary(prisma, workspaceId) {

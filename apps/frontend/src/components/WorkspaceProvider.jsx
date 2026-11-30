@@ -458,12 +458,16 @@ export function WorkspaceProvider({ children }) {
         setCurrentWorkspace(selectedWorkspace);
         window.localStorage.setItem(CURRENT_WORKSPACE_STORAGE_KEY, selectedWorkspace.id);
       }
-      const [dashboard, clients, workspaceSettingsPayload] = await Promise.all([
+      const [dashboard, clientsPayload, workspaceSettingsPayload] = await Promise.all([
         getDashboard(currentToken),
-        getClients(currentToken),
+        getClients(currentToken, { page: 1, pageSize: 100 }),
         getWorkspaceSettings(currentToken).catch(() => null)
       ]);
-      const invoices = ["admin", "director", "cashier"].includes(me?.role) ? await getInvoices(currentToken) : [];
+      const clients = clientsPayload?.items || clientsPayload || [];
+      const invoicesPayload = ["admin", "director", "cashier"].includes(me?.role)
+        ? await getInvoices(currentToken, { page: 1, pageSize: 100 })
+        : [];
+      const invoices = invoicesPayload?.items || invoicesPayload || [];
       const users = ["admin", "director"].includes(me?.role) ? await getUsers(currentToken) : [];
       const serverSettings = normalizeWorkspaceSettings(workspaceSettingsPayload?.settings || workspaceSettingsPayload || defaultWorkspaceSettings());
       const legacySettings = legacyWorkspaceSettingsRef.current;
