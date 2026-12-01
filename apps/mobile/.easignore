@@ -1,0 +1,9 @@
+node_modules
+.expo
+dist
+*.log
+.env*
+
+# Firebase Android configuration is local and must be uploaded to EAS
+# for the native build, but must never be committed to Git.
+!google-services.json
