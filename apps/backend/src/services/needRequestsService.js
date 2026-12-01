@@ -70,7 +70,7 @@ async function createNeedRequest(prisma, data, userId, workspaceId) {
 async function updateNeedRequest(prisma, id, data, workspaceId) {
   const current = await prisma.needRequest.findFirst({ where: { id, workspaceId } });
   if (!current) return null;
-  if (current.status !== "draft") throw new Error("Seul un état de besoins en brouillon peut être modifié.");
+  if (!["draft", "submitted"].includes(current.status)) throw new Error("Seul un état de besoins avant validation peut être modifié.");
   const lines = normalizeLines(data.lines);
   const updated = await prisma.$transaction(async (tx) => {
     await tx.needRequestLine.deleteMany({ where: { needRequestId: id } });
