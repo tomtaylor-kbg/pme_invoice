@@ -58,11 +58,12 @@ function ReceptionistDashboard({ orders, clients, user, refresh, navigate, isHyd
 function CashierDashboard({ orders, invoices, cashSession, dailyReport, refresh, navigate, isHydrating, loading, currency, onRelease }) {
   const pendingOrders = orders.filter((order) => order.status === "pending");
   const readyOrders = orders.filter((order) => order.status === "ready");
-  const collectedToday = Number(dailyReport?.inTotals?.[currency] || 0);
-  const disbursedToday = Number(dailyReport?.outTotals?.[currency] || 0);
-  const dailyNet = Number(dailyReport?.netTotals?.[currency] || 0);
-  const pendingAmount = pendingOrders.filter((order) => (order.currency || currency) === currency).reduce((sum, order) => sum + Number(order.total || 0), 0);
-  const cashBalance = Number(cashSession?.expectedBalances?.[currency] ?? (cashSession?.currency === currency ? cashSession?.expectedBalance : 0) ?? 0);
+  const cashCurrencies = ["USD", "CDF"];
+  const amountByCurrency = (items, source = "amount") => cashCurrencies.reduce((totals, cashCurrency) => ({ ...totals, [cashCurrency]: items.filter((item) => (item.currency || "USD") === cashCurrency).reduce((sum, item) => sum + Number(item[source] || 0), 0) }), {});
+  const pendingAmounts = amountByCurrency(pendingOrders, "total");
+  const collectedAmounts = cashCurrencies.reduce((totals, cashCurrency) => ({ ...totals, [cashCurrency]: Number(dailyReport?.inTotals?.[cashCurrency] || 0) }), {});
+  const disbursedAmounts = cashCurrencies.reduce((totals, cashCurrency) => ({ ...totals, [cashCurrency]: Number(dailyReport?.outTotals?.[cashCurrency] || 0) }), {});
+  const netAmounts = cashCurrencies.reduce((totals, cashCurrency) => ({ ...totals, [cashCurrency]: Number(dailyReport?.netTotals?.[cashCurrency] || 0) }), {});
   const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
   const movementsToday = (dailyReport?.sessions || []).flatMap((session) => session.movements || []).filter((movement) => new Date(movement.createdAt) >= todayStart).sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt)).slice(0, 5);
   const waitingMinutes = (order) => Math.max(0, Math.floor((Date.now() - new Date(order.createdAt || order.issueDate).getTime()) / 60000));
@@ -79,10 +80,10 @@ function CashierDashboard({ orders, invoices, cashSession, dailyReport, refresh,
           <div className="cashier-session-actions"><button className="secondary-button" type="button" onClick={() => navigate("/cash-register")}>Gérer la caisse</button><button className={cashSession ? "primary-button" : "secondary-button"} type="button" onClick={() => navigate("/orders?status=pending")}>Encaisser une commande</button></div>
         </section>
         <section className="cashier-summary-grid" aria-label="Indicateurs de caisse">
-          <article className={`panel cashier-summary-card pending ${pendingOrders.length ? "has-work" : "is-empty"}`}><span>À encaisser</span><strong>{pendingOrders.length}</strong><small>{money(pendingAmount, currency)} en attente</small></article>
-          <article className="panel cashier-summary-card received"><span>Encaissé aujourd’hui</span><strong>{money(collectedToday, currency)}</strong><small>Mouvements entrants du jour</small></article>
-          <article className="panel cashier-summary-card disbursed"><span>Décaissements aujourd’hui</span><strong>{money(disbursedToday, currency)}</strong><small>Mouvements sortants du jour</small></article>
-          <article className="panel cashier-summary-card balance"><span>Net du jour</span><strong className={dailyNet < 0 ? "text-danger" : ""}>{money(dailyNet, currency)}</strong><small>Encaissements − décaissements</small></article>
+          <article className={`panel cashier-summary-card pending ${pendingOrders.length ? "has-work" : "is-empty"}`}><span>À encaisser</span><strong>{pendingOrders.length}</strong><div className="cashier-dual-amount"><small>{money(pendingAmounts.USD, "USD")}</small><small>{money(pendingAmounts.CDF, "CDF")}</small></div></article>
+          <article className="panel cashier-summary-card received"><span>Encaissé aujourd’hui</span><div className="cashier-dual-amount"><strong>{money(collectedAmounts.USD, "USD")}</strong><strong>{money(collectedAmounts.CDF, "CDF")}</strong></div><small>Mouvements entrants du jour</small></article>
+          <article className="panel cashier-summary-card disbursed"><span>Décaissements aujourd’hui</span><div className="cashier-dual-amount"><strong>{money(disbursedAmounts.USD, "USD")}</strong><strong>{money(disbursedAmounts.CDF, "CDF")}</strong></div><small>Mouvements sortants du jour</small></article>
+          <article className="panel cashier-summary-card balance"><span>Net du jour</span><div className="cashier-dual-amount"><strong className={netAmounts.USD < 0 ? "text-danger" : ""}>{money(netAmounts.USD, "USD")}</strong><strong className={netAmounts.CDF < 0 ? "text-danger" : ""}>{money(netAmounts.CDF, "CDF")}</strong></div><small>Encaissements − décaissements</small></article>
         </section>
         <section className="cashier-work-grid">
           <div className="panel cashier-queue"><SectionHeader title="À encaisser" buttonLabel="Voir la file" onButtonClick={() => navigate("/orders?status=pending")} /><span className="cashier-section-count">{pendingOrders.length} en attente</span>{pendingOrders.length ? pendingOrders.slice(0, 5).map((order) => <div className="cashier-order-row" key={order.id}><div><strong>{order.number}</strong><small>{order.client?.company || order.client?.displayName || order.customerName || order.customerCompany || "Client ponctuel"} · en attente depuis {waitingMinutes(order)} min</small></div><strong>{money(order.total, order.currency)}</strong><button className="secondary-button" type="button" onClick={() => navigate(`/orders?pay=${encodeURIComponent(order.id)}`)}>Encaisser</button></div>) : <p className="cashier-empty-state">Aucune commande en attente.</p>}</div>

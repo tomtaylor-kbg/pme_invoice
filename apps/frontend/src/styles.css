@@ -3955,6 +3955,18 @@ tbody tr:hover {
   justify-content: flex-end;
 }
 
+.cashier-dual-amount {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+}
+
+.cashier-dual-amount strong,
+.cashier-dual-amount small {
+  white-space: nowrap;
+}
+
 .order-status-pending {
   color: var(--warning);
   background: color-mix(in srgb, var(--warning) 12%, transparent);
