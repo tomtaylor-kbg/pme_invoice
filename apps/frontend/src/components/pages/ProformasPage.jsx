@@ -9,7 +9,7 @@ import { buildProformasCsv, createInvoiceLineDraft, downloadTextFile, formatDate
 function today() { return new Date().toISOString().slice(0, 10); }
 function newForm(settings) {
   const issueDate = today();
-  return { clientId: "", clientMode: "crm", manualClientName: "", manualClientCompany: "", manualClientEmail: "", currency: settings.defaultCurrency || "CDF", issueDate, validUntil: issueDate, taxRate: settings.vatRate || "20", notes: "", status: "draft", lines: [createInvoiceLineDraft()] };
+  return { clientId: "", clientMode: "crm", manualClientName: "", manualClientCompany: "", manualClientEmail: "", currency: settings.defaultCurrency || "USD", issueDate, validUntil: issueDate, taxRate: settings.vatRate || "20", notes: "", status: "draft", lines: [createInvoiceLineDraft()] };
 }
 
 export function ProformasPage() {

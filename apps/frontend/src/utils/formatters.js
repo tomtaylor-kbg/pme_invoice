@@ -295,7 +295,7 @@ export function buildProformasCsv(proformas = []) {
     proforma.client?.company || [proforma.client?.firstName, proforma.client?.lastName].filter(Boolean).join(" "),
     proforma.client?.email || "",
     proforma.status || "",
-    proforma.currency || "CDF",
+    proforma.currency || "USD",
     formatISODate(proforma.issueDate),
     formatISODate(proforma.validUntil),
     proforma.total ?? 0,
@@ -315,7 +315,7 @@ export function buildCashDisbursementsCsv(records = []) {
     categoryLabels[record.category] || record.category,
     record.reason,
     record.amount,
-    record.currency || "CDF",
+    record.currency || "USD",
     record.recorder?.name || record.recorder?.email || "",
     record.notes || ""
   ]), ["Numéro du bon", "Date", "Bénéficiaire", "Catégorie", "Motif", "Montant", "Devise", "Saisi par", "Notes"]);

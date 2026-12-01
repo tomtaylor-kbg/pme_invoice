@@ -197,7 +197,7 @@ model Invoice {
   customerAddress String?
   userId         String?
   status         String                @default("draft")
-  currency       String                @default("EUR")
+  currency       String                @default("USD")
   issueDate      DateTime
   dueDate        DateTime
   total          Decimal               @default(0)
@@ -245,7 +245,7 @@ model Proforma {
   customerAddress    String?
   userId             String?
   status             String         @default("draft")
-  currency           String         @default("EUR")
+  currency           String         @default("USD")
   issueDate          DateTime
   validUntil         DateTime
   total              Decimal        @default(0)
@@ -300,7 +300,7 @@ model DeliveryNote {
   userId           String?
   orderId          String?
   status           String                @default("draft")
-  currency         String                @default("EUR")
+  currency         String                @default("USD")
   issueDate        DateTime
   deliveryAddress  String?
   orderReference   String?
@@ -450,7 +450,7 @@ model CashRegisterSession {
   workspaceId       String
   userId            String
   status            String                 @default("open")
-  currency          String                 @default("EUR")
+  currency          String                 @default("USD")
   businessDate      DateTime               @db.Date
   openedAt          DateTime               @default(now())
   closedAt          DateTime?
@@ -483,7 +483,7 @@ model CashRegisterMovement {
   userId             String
   type               String
   amount             Decimal
-  currency           String              @default("EUR")
+  currency           String              @default("USD")
   description        String
   invoiceId          String?
   paymentId          String?             @unique
@@ -592,7 +592,7 @@ model CashDisbursement {
   number        String
   userId        String?
   amount        Decimal
-  currency      String               @default("EUR")
+  currency      String               @default("USD")
   kind          String               @default("disbursement")
   settlementAmount   Decimal?
   settlementCurrency String?
@@ -634,7 +634,7 @@ model CashDeposit {
   userId        String?
   cashSessionId String?
   amount        Decimal
-  currency      String                 @default("EUR")
+  currency      String                 @default("USD")
   amountCdf     Decimal?
   amountUsd     Decimal?
   destination   String
@@ -679,7 +679,7 @@ model NeedRequest {
   status         String             @default("draft")
   issueDate      DateTime
   total          Decimal            @default(0)
-  currency       String             @default("EUR")
+  currency       String             @default("USD")
   notes          String?
   submittedAt    DateTime?
   validatedAt    DateTime?

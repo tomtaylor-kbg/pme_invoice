@@ -583,7 +583,6 @@ export function InvoicesPage() {
                   payment: { ...current.payment, amount: event.target.value }
                 }))}
               />
-              <small className="field-hint">Reste dû : {money(paymentMaximum, paymentInvoice.currency)}</small>
             </label>
 
             <label className="invoice-form-field">
@@ -626,6 +625,10 @@ export function InvoicesPage() {
                 }))}
               />
             </label>
+
+            <div className="invoice-form-span-2">
+              <small className="field-hint">Reste dû : {money(paymentMaximum, paymentInvoice.currency)}</small>
+            </div>
 
             <label className="invoice-form-field invoice-form-span-2">
               Notes

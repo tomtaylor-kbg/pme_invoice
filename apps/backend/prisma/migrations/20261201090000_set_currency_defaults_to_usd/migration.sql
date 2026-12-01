@@ -1,0 +1,8 @@
+ALTER TABLE "Invoice" ALTER COLUMN "currency" SET DEFAULT 'USD';
+ALTER TABLE "Proforma" ALTER COLUMN "currency" SET DEFAULT 'USD';
+ALTER TABLE "DeliveryNote" ALTER COLUMN "currency" SET DEFAULT 'USD';
+ALTER TABLE "CashRegisterSession" ALTER COLUMN "currency" SET DEFAULT 'USD';
+ALTER TABLE "CashRegisterMovement" ALTER COLUMN "currency" SET DEFAULT 'USD';
+ALTER TABLE "CashDisbursement" ALTER COLUMN "currency" SET DEFAULT 'USD';
+ALTER TABLE "CashDeposit" ALTER COLUMN "currency" SET DEFAULT 'USD';
+ALTER TABLE "NeedRequest" ALTER COLUMN "currency" SET DEFAULT 'USD';
