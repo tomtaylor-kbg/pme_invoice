@@ -4,6 +4,10 @@ export function setCurrentWorkspaceId(workspaceId) {
   currentWorkspaceId = String(workspaceId || "").trim();
 }
 
+export function cacheKey(path) {
+  return `${currentWorkspaceId || "default"}:${path}`;
+}
+
 export async function request(apiUrl, path, { token, method = "GET", body, mobile = false } = {}) {
   const response = await fetch(`${apiUrl.replace(/\/$/, "")}${path}`, { method, headers: { Accept: "application/json", "Content-Type": "application/json", ...(mobile ? { "X-Client": "mobile" } : {}), ...(currentWorkspaceId ? { "X-Workspace-Id": currentWorkspaceId } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const payload = await response.json().catch(() => ({}));

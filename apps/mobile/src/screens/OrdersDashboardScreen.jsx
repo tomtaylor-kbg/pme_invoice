@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { listItems, request } from "../api";
+import { cacheKey, listItems, request } from "../api";
 import { ListRow, Loading, SectionTitle } from "../components/Common";
 import { useThemeStyles } from "../styles";
+import { getCachedJson, setCachedJson } from "../storage";
+
+const makeCacheKey = typeof cacheKey === "function" ? cacheKey : (path) => path;
 
 const statusLabels = { all: "Toutes", pending: "Non assignées", ready: "Prêtes", assigned: "Assignées", processing: "En cours", blocked: "Bloquées", completed: "Terminées", delivered: "Livrées", invoiced: "Facturées" };
 const managerStatuses = ["all", "pending", "ready", "assigned", "processing", "blocked", "completed"];
@@ -21,7 +24,7 @@ export function OrdersDashboardScreen({ apiUrl, token, role, onOrderPress }) {
   const styles = useThemeStyles();
   const [items, setItems] = useState([]); const [assignedItems, setAssignedItems] = useState([]); const [historyItems, setHistoryItems] = useState([]); const [historyOpen, setHistoryOpen] = useState(false); const [filterStatus, setFilterStatus] = useState("all"); const [page, setPage] = useState(1); const [pagination, setPagination] = useState(null); const [loading, setLoading] = useState(true); const [refreshing, setRefreshing] = useState(false); const [historyLoading, setHistoryLoading] = useState(false); const [error, setError] = useState("");
   const isOperator = role === "order_operator"; const statuses = isOperator ? operatorStatuses : managerStatuses; const title = isOperator ? "Mes tâches du jour" : "Tâches du jour"; const subtitle = isOperator ? "Les commandes qui vous sont attribuées aujourd’hui." : "Toutes les commandes opérationnelles de la journée.";
-  async function loadToday(refresh = false, targetPage = page, targetStatus = filterStatus) { if (refresh) setRefreshing(true); else setLoading(true); try { const statusQuery = targetStatus === "all" ? "" : `&status=${targetStatus}`; const payload = await request(apiUrl, `/api/orders?view=today&date=${todayISO()}&page=${targetPage}&pageSize=${PAGE_SIZE}${statusQuery}`, { token }); setItems(listItems(payload)); setPagination(payload.pagination || null); if (isOperator) { const assignedPayload = await request(apiUrl, "/api/orders?view=assigned&page=1&pageSize=5", { token }); setAssignedItems(listItems(assignedPayload)); } setError(""); } catch (requestError) { setError(requestError.message); } finally { setLoading(false); setRefreshing(false); } }
+  async function loadToday(refresh = false, targetPage = page, targetStatus = filterStatus) { const statusQuery = targetStatus === "all" ? "" : `&status=${targetStatus}`; const listPath = `/api/orders?view=today&date=${todayISO()}&page=${targetPage}&pageSize=${PAGE_SIZE}${statusQuery}`; const assignedPath = "/api/orders?view=assigned&page=1&pageSize=5"; if (refresh) setRefreshing(true); else { const cached = await getCachedJson(makeCacheKey(listPath)); if (cached) { setItems(listItems(cached)); setPagination(cached.pagination || null); setLoading(false); } else setLoading(true); } try { const payload = await request(apiUrl, listPath, { token }); setItems(listItems(payload)); setPagination(payload.pagination || null); await setCachedJson(makeCacheKey(listPath), payload); if (isOperator) { const assignedPayload = await request(apiUrl, assignedPath, { token }); setAssignedItems(listItems(assignedPayload)); await setCachedJson(makeCacheKey(assignedPath), assignedPayload); } setError(""); } catch (requestError) { setError(requestError.message); } finally { setLoading(false); setRefreshing(false); } }
   async function selectFilter(value) { setFilterStatus(value); setPage(1); await loadToday(false, 1, value); }
   async function loadHistory() { if (historyOpen) { setHistoryOpen(false); return; } setHistoryOpen(true); setHistoryLoading(true); try { const payload = await request(apiUrl, `/api/orders?view=history&date=${todayISO()}&page=1&pageSize=25`, { token }); setHistoryItems(listItems(payload)); } catch (requestError) { setError(requestError.message); } finally { setHistoryLoading(false); } }
   useEffect(() => { loadToday(); }, [apiUrl, token, role]);

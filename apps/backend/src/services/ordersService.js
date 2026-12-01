@@ -261,6 +261,11 @@ async function updateOrder(prisma, id, data, user) {
   }
   const requestedStatus = data.status;
   const isOperator = user?.role === "order_operator";
+  if (data.operatorId !== undefined && ["completed", "validated", "delivered", "invoiced", "cancelled"].includes(existing.status)) {
+    const error = new Error("L’affectation est verrouillée pour une commande terminée ou livrée.");
+    error.code = "ORDER_OPERATOR_LOCKED";
+    throw error;
+  }
   if (isOperator && existing.operatorId !== user.id) {
     throw new Error("Cette commande ne vous est pas affectée.");
   }

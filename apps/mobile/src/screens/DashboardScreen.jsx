@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
-import { formatAmount, request } from "../api";
+import { cacheKey, formatAmount, request } from "../api";
 import { InvoiceRows, Loading, ListRow, OutstandingInvoiceRows, SectionTitle } from "../components/Common";
+import { getCachedJson, setCachedJson } from "../storage";
+
+const makeCacheKey = typeof cacheKey === "function" ? cacheKey : (path) => path;
 import { useThemeStyles } from "../styles";
 
 function clientName(invoice) { return invoice?.client?.company || invoice?.client?.displayName || "Client"; }
@@ -13,9 +16,10 @@ export function DashboardScreen({ apiUrl, token, onInvoicePress, onViewInvoices 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  async function load() {
-    setLoading(true);
-    try { setPayload(await request(apiUrl, "/api/dashboard", { token })); setError(""); }
+  async function load(refresh = false) {
+    const key = makeCacheKey("dashboard");
+    if (!refresh) { const cached = await getCachedJson(key); if (cached) { setPayload(cached); setLoading(false); } else setLoading(true); }
+    try { const fresh = await request(apiUrl, "/api/dashboard", { token }); setPayload(fresh); await setCachedJson(key, fresh); setError(""); }
     catch (requestError) { setError(requestError.message); }
     finally { setLoading(false); }
   }

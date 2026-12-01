@@ -13,8 +13,22 @@ function requireWorkspace(req, res, next) {
     return res.status(403).json({ message: "Vous n’avez pas accès à ce Bureau." });
   }
 
-  req.workspace = workspace;
-  req.user = { ...req.user, role: workspace.role, globalRole: req.user.role, workspaceId: workspace.id };
+  // Before multi-Bureau support, the user's global role was the only role
+  // stored. A single-Bureau account can therefore still have the membership
+  // default (`order_operator`) even though its real role is receptionist,
+  // manager or administrator. Keep the membership role authoritative for
+  // multi-Bureau accounts, but repair this legacy single-Bureau case so a
+  // receptionist is not rejected by otherwise valid routes such as clients.
+  const legacySingleWorkspaceRole = memberships.length === 1
+    && workspace.role === "order_operator"
+    && req.user?.role
+    && req.user.role !== "order_operator"
+    ? req.user.role
+    : workspace.role;
+  const effectiveWorkspace = { ...workspace, role: legacySingleWorkspaceRole };
+
+  req.workspace = effectiveWorkspace;
+  req.user = { ...req.user, role: effectiveWorkspace.role, globalRole: req.user.role, workspaceId: effectiveWorkspace.id };
   return next();
 }
 

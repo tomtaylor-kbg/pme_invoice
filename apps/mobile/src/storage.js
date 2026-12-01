@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
 import * as SQLite from "expo-sqlite";
 
-const databasePromise = Platform.OS === "web" ? null : SQLite.openDatabaseAsync("ozotoo-invoice.db");
+const databasePromise = Platform.OS === "web" || process.env.NODE_ENV === "test" ? null : SQLite.openDatabaseAsync("ozotoo-invoice.db");
 const initializedDatabase = databasePromise?.then(async (database) => {
   await database.execAsync(`
     CREATE TABLE IF NOT EXISTS app_storage (
@@ -19,6 +19,7 @@ async function getDatabase() {
 }
 
 export async function getStoredValue(key) {
+  if (process.env.NODE_ENV === "test") return null;
   if (Platform.OS === "web") return globalThis.localStorage?.getItem(key) || null;
   const database = await getDatabase();
   const row = await database.getFirstAsync("SELECT value FROM app_storage WHERE key = ?", key);
@@ -26,6 +27,7 @@ export async function getStoredValue(key) {
 }
 
 export async function setStoredValue(key, value) {
+  if (process.env.NODE_ENV === "test") return;
   if (Platform.OS === "web") return globalThis.localStorage?.setItem(key, value);
   const database = await getDatabase();
   await database.runAsync("INSERT INTO app_storage (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP", key, String(value));
@@ -35,6 +37,16 @@ export async function deleteStoredValue(key) {
   if (Platform.OS === "web") return globalThis.localStorage?.removeItem(key);
   const database = await getDatabase();
   await database.runAsync("DELETE FROM app_storage WHERE key = ?", key);
+}
+
+export async function getCachedJson(key) {
+  const value = await getStoredValue(`cache:${key}`);
+  if (!value) return null;
+  try { return JSON.parse(value); } catch { return null; }
+}
+
+export async function setCachedJson(key, value) {
+  await setStoredValue(`cache:${key}`, JSON.stringify(value));
 }
 
 export async function clearStoredCache() {
