@@ -6,6 +6,8 @@ import {
   createInvoicePayment,
   createUser,
   createWorkspace,
+  updateWorkspace,
+  deleteWorkspace,
   deleteClient,
   deleteInvoice,
   deleteInvoicePayment,
@@ -586,6 +588,37 @@ export function WorkspaceProvider({ children }) {
       }
     }
 
+    async function updateWorkspaceNow(id, payload) {
+      setLoading(true);
+      try {
+        const updated = await updateWorkspace(token, id, payload);
+        setWorkspaces((current) => current.map((workspace) => workspace.id === id ? { ...workspace, ...updated } : workspace));
+        if (currentWorkspace?.id === id) setCurrentWorkspace((current) => ({ ...current, ...updated }));
+        notifySuccess("Bureau modifié", `${updated.name} a été mis à jour.`);
+        return updated;
+      } catch (err) {
+        notifyError("Bureau non modifié", normalizeError(err));
+        throw err;
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    async function deleteWorkspaceNow(id) {
+      setLoading(true);
+      try {
+        await deleteWorkspace(token, id);
+        setData({ metrics: null, recentInvoices: [], cashDisbursements: [], invoices: [], clients: [], users: [], deliveryNotes: [] });
+        await hydrate(token);
+        notifySuccess("Bureau supprimé", "Le Bureau a été désactivé.");
+      } catch (err) {
+        notifyError("Bureau non supprimé", normalizeError(err));
+        throw err;
+      } finally {
+        setLoading(false);
+      }
+    }
+
   function beginCreateClient() {
       setEditor({ kind: "client", id: null });
       setForms((current) => ({ ...current, client: emptyForms().client }));
@@ -1051,7 +1084,9 @@ export function WorkspaceProvider({ children }) {
       setTheme,
       toggleTheme,
       switchWorkspace,
-      createWorkspace: createWorkspaceNow
+      createWorkspace: createWorkspaceNow,
+      updateWorkspace: updateWorkspaceNow,
+      deleteWorkspace: deleteWorkspaceNow
     };
   }, [data.clients, data.invoices, data.users, data.deliveryNotes, editor, forms, loading, isHydrating, token, user, error, workspaceSettings, theme, toasts, dismissToast, resetWorkspaceSettings, workspaces, currentWorkspace]);
 

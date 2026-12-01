@@ -45,6 +45,14 @@ export function createWorkspace(token, data) {
   return request("/api/workspaces", { token, method: "POST", body: data });
 }
 
+export function updateWorkspace(token, id, data) {
+  return request(`/api/workspaces/${id}`, { token, method: "PATCH", body: data });
+}
+
+export function deleteWorkspace(token, id) {
+  return request(`/api/workspaces/${id}`, { token, method: "DELETE" });
+}
+
 export function getDashboard(token) {
   return request("/api/dashboard", { token });
 }

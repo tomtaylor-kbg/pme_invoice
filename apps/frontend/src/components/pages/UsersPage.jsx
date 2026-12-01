@@ -4,14 +4,40 @@ import { OverlayActionButton, OverlayDialog, OverlaySaveIcon, SectionHeader } fr
 
 const roleLabels = { admin: "Administrateur", director: "Directeur", receptionist: "Réceptionniste", accountant: "Comptable", cashier: "Caissier", order_manager: "Gestionnaire des commandes", order_operator: "Opérateur de commande" };
 const statusLabels = { active: "Actif", inactive: "Inactif" };
+const bureauTypeLabels = { headquarters: "Siège", branch: "Agence", point_of_sale: "Point de vente" };
 
 export function UsersPage() {
-  const { data, forms, setForms, editor, beginCreateUser, beginEditUser, saveUser, removeUser, loading, closeEditor, workspaces, createWorkspace } = useWorkspace();
+  const { data, forms, setForms, editor, beginCreateUser, beginEditUser, saveUser, removeUser, loading, closeEditor, workspaces, createWorkspace, updateWorkspace, deleteWorkspace } = useWorkspace();
+  const [activeTab, setActiveTab] = useState("users");
   const [bureauOpen, setBureauOpen] = useState(false);
+  const [editingBureauId, setEditingBureauId] = useState(null);
   const [showPassword, setShowPassword] = useState(false);
   const [bureauForm, setBureauForm] = useState({ name: "", code: "", type: "branch" });
 
   const isEditing = editor.kind === "user" && Boolean(editor.id);
+
+  function openCreateBureau() {
+    setEditingBureauId(null);
+    setBureauForm({ name: "", code: "", type: "branch" });
+    setBureauOpen(true);
+  }
+
+  function openEditBureau(workspace) {
+    setEditingBureauId(workspace.id);
+    setBureauForm({ name: workspace.name || "", code: workspace.code || "", type: workspace.type || "branch" });
+    setBureauOpen(true);
+  }
+
+  async function saveBureau(event) {
+    event.preventDefault();
+    try {
+      if (editingBureauId) await updateWorkspace(editingBureauId, bureauForm);
+      else await createWorkspace(bureauForm);
+      setBureauOpen(false);
+    } catch {
+      // Le contexte affiche déjà l’erreur.
+    }
+  }
 
   return (
     <div className="page-shell users-page">
@@ -22,17 +48,16 @@ export function UsersPage() {
           <p>Gérez les accès et les rôles de l’espace de travail.</p>
         </div>
         <div className="hero-actions">
-          <button className="secondary-button" type="button" onClick={() => { setBureauForm({ name: "", code: "", type: "branch" }); setBureauOpen(true); }}>
-            Nouveau Bureau
-          </button>
-          <button className="primary-button" type="button" onClick={beginCreateUser}>
-            Nouvel utilisateur
-          </button>
+          {activeTab === "users" ? <button className="primary-button" type="button" onClick={beginCreateUser}>Nouvel utilisateur</button> : <button className="primary-button" type="button" onClick={openCreateBureau}>Nouveau Bureau</button>}
         </div>
       </header>
 
       <div className="page-scroll">
-        <section className="panel users-panel">
+        <nav className="settings-tabs users-tabs" aria-label="Sections de l’administration">
+          <button type="button" className={activeTab === "users" ? "active" : ""} onClick={() => setActiveTab("users")}>Utilisateurs</button>
+          <button type="button" className={activeTab === "workspaces" ? "active" : ""} onClick={() => setActiveTab("workspaces")}>Bureaux</button>
+        </nav>
+        {activeTab === "users" ? <section className="panel users-panel">
           <SectionHeader title="Utilisateurs de l’espace" />
           <div className="users-grid">
             {data.users.length ? data.users.map((item) => (
@@ -54,16 +79,31 @@ export function UsersPage() {
               </article>
             )) : <div className="empty-state">Aucun utilisateur enregistré.</div>}
           </div>
-        </section>
+        </section> : <section className="panel users-panel">
+          <SectionHeader title="Bureaux de l’espace" />
+          <div className="workspace-management-list">
+            {workspaces.length ? workspaces.map((workspace) => <article className="workspace-management-card" key={workspace.id}>
+              <div>
+                <span className="workspace-management-type">{bureauTypeLabels[workspace.type] || "Bureau"}</span>
+                <h3>{workspace.name}</h3>
+                <p>Code : <strong>{workspace.code}</strong>{workspace.isDefault ? " · Bureau principal" : ""}</p>
+              </div>
+              <div className="user-card-actions">
+                <button type="button" className="text-button" onClick={() => openEditBureau(workspace)}>Modifier</button>
+                <button type="button" className="text-button danger" onClick={() => { if (window.confirm(`Supprimer le Bureau « ${workspace.name} » ?`)) deleteWorkspace(workspace.id); }} disabled={loading || workspace.isDefault}>Supprimer</button>
+              </div>
+            </article>) : <div className="empty-state">Aucun Bureau enregistré.</div>}
+          </div>
+        </section>}
       </div>
 
       <OverlayDialog
         open={bureauOpen}
-        title="Créer un Bureau"
+        title={editingBureauId ? "Modifier le Bureau" : "Créer un Bureau"}
         onClose={() => setBureauOpen(false)}
-        topbarActions={<OverlayActionButton icon={<OverlaySaveIcon />} className="primary-button overlay-save-button" type="submit" form="workspace-form" disabled={loading}>Créer le Bureau</OverlayActionButton>}
+        topbarActions={<OverlayActionButton icon={<OverlaySaveIcon />} className="primary-button overlay-save-button" type="submit" form="workspace-form" disabled={loading}>{editingBureauId ? "Enregistrer" : "Créer le Bureau"}</OverlayActionButton>}
       >
-        <form id="workspace-form" className="stack-form" onSubmit={async (event) => { event.preventDefault(); try { await createWorkspace(bureauForm); setBureauOpen(false); } catch { /* Le contexte affiche déjà l’erreur. */ } }}>
+        <form id="workspace-form" className="stack-form" onSubmit={saveBureau}>
           <p className="overlay-hint">Un Bureau est un siège, une agence ou un point de vente. Il aura ses propres opérations, paramètres et compteurs.</p>
           <label>
             Nom du Bureau
@@ -71,7 +111,7 @@ export function UsersPage() {
           </label>
           <label>
             Code
-            <input required pattern="[A-Za-z0-9_-]{2,30}" value={bureauForm.code} onChange={(event) => setBureauForm((current) => ({ ...current, code: event.target.value.toUpperCase() }))} placeholder="CENTRE" />
+            <input required pattern="[A-Za-z0-9_\-]{2,30}" value={bureauForm.code} onChange={(event) => setBureauForm((current) => ({ ...current, code: event.target.value.toUpperCase() }))} placeholder="CENTRE" />
             <span className="field-hint">2 à 30 caractères : lettres, chiffres, tiret ou underscore.</span>
           </label>
           <label>

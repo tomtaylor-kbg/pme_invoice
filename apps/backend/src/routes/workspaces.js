@@ -101,6 +101,34 @@ function createWorkspacesRouter({ prisma, requireAuth, requireWorkspace, require
     }
   });
 
+  router.patch("/:id", requireAdmin, async (req, res, next) => {
+    try {
+      const current = await prisma.workspace.findFirst({ where: { id: req.params.id, organizationId: req.workspace.organizationId, status: "active" } });
+      if (!current) return res.status(404).json({ message: "Bureau introuvable." });
+      const data = normalizeWorkspacePayload(req.body);
+      const workspace = await prisma.workspace.update({ where: { id: current.id }, data });
+      res.json({ ...workspace, role: req.workspace.role === "director" ? "director" : "admin" });
+    } catch (error) {
+      if (error?.code === "P2002") {
+        error.status = 409;
+        error.message = "Ce code de Bureau existe déjà dans l’organisation.";
+      }
+      next(error);
+    }
+  });
+
+  router.delete("/:id", requireAdmin, async (req, res, next) => {
+    try {
+      const current = await prisma.workspace.findFirst({ where: { id: req.params.id, organizationId: req.workspace.organizationId, status: "active" } });
+      if (!current) return res.status(404).json({ message: "Bureau introuvable." });
+      if (current.isDefault) return res.status(400).json({ message: "Le Bureau principal ne peut pas être supprimé." });
+      await prisma.workspace.update({ where: { id: current.id }, data: { status: "inactive" } });
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
   return router;
 }
 
