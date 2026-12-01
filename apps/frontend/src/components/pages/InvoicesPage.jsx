@@ -54,7 +54,8 @@ export function InvoicesPage() {
     closeEditor,
     user,
     workspaceSettings,
-    notifyError
+    notifyError,
+    refresh: refreshWorkspace
   } = useWorkspace();
   const canDeleteRecords = ["admin", "director"].includes(user?.role);
   const canManageInvoices = ["admin", "director", "cashier"].includes(user?.role);
@@ -274,6 +275,7 @@ export function InvoicesPage() {
           <h1>Factures</h1>
         </div>
         <div className="hero-actions">
+          <button className="secondary-button" type="button" onClick={() => refreshWorkspace()} disabled={loading}>{loading ? "Actualisation…" : "Actualiser"}</button>
           <button className="primary-button list-action-button" type="button" onClick={() => beginCreateInvoiceWithPreset()}>
             Nouvelle facture
           </button>

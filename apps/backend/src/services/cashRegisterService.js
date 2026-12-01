@@ -144,7 +144,8 @@ async function closeSession(prisma, id, userId, data = {}, workspaceId) {
   const session = await prisma.cashRegisterSession.findFirst({ where: { id, workspaceId, status: "open" }, include });
   if (!session) return null;
   const current = serializeSession(session);
-  const closingBalance = Number(data.closingBalance);
+  const primaryClosingValue = data.closingBalance ?? data.closingBalances?.[session.currency] ?? data.closingBalances?.[String(session.currency || "USD").toUpperCase()] ?? session.expectedBalance ?? 0;
+  const closingBalance = Number(primaryClosingValue);
   if (!Number.isFinite(closingBalance) || closingBalance < 0) throw new Error("Le fonds de caisse final est invalide.");
   const closingBalances = data.closingBalances && typeof data.closingBalances === "object" ? Object.fromEntries(Object.entries(data.closingBalances).map(([currency, amount]) => {
     const numericAmount = Number(amount);

@@ -7,7 +7,7 @@ import { buildClientPrintHtml } from "../../utils/print/clientPrintA4";
 import { getOrders } from "../../api";
 
 export function ClientsPage() {
-  const { token, data, forms, setForms, editor, beginCreateClient, beginEditClient, saveClient, removeClient, loading, closeEditor, user, workspaceSettings } = useWorkspace();
+  const { token, data, forms, setForms, editor, beginCreateClient, beginEditClient, saveClient, removeClient, loading, closeEditor, user, workspaceSettings, refresh: refreshWorkspace } = useWorkspace();
   const canEditRecords = ["admin", "director"].includes(user?.role);
   const canDeleteRecords = ["admin", "director"].includes(user?.role);
 
@@ -110,6 +110,7 @@ export function ClientsPage() {
           <p>{data.clients.filter((client) => client.status === "active").length} clients actifs</p>
         </div>
         <div className="hero-actions">
+          <button className="secondary-button" type="button" onClick={() => refreshWorkspace()} disabled={loading}>{loading ? "Actualisation…" : "Actualiser"}</button>
           <button className="secondary-button" type="button" onClick={exportClientsCsv}>
             Exporter en CSV
           </button>

@@ -7,7 +7,7 @@ const statusLabels = { active: "Actif", inactive: "Inactif" };
 const bureauTypeLabels = { headquarters: "Siège", branch: "Agence", point_of_sale: "Point de vente" };
 
 export function UsersPage() {
-  const { data, forms, setForms, editor, beginCreateUser, beginEditUser, saveUser, removeUser, loading, closeEditor, workspaces, createWorkspace, updateWorkspace, deleteWorkspace } = useWorkspace();
+  const { data, forms, setForms, editor, beginCreateUser, beginEditUser, saveUser, removeUser, loading, closeEditor, workspaces, createWorkspace, updateWorkspace, deleteWorkspace, refresh: refreshWorkspace } = useWorkspace();
   const [activeTab, setActiveTab] = useState("users");
   const [bureauOpen, setBureauOpen] = useState(false);
   const [editingBureauId, setEditingBureauId] = useState(null);
@@ -48,6 +48,7 @@ export function UsersPage() {
           <p>Gérez les accès et les rôles de l’espace de travail.</p>
         </div>
         <div className="hero-actions">
+          <button className="secondary-button" type="button" onClick={() => refreshWorkspace()} disabled={loading}>{loading ? "Actualisation…" : "Actualiser"}</button>
           {activeTab === "users" ? <button className="primary-button" type="button" onClick={beginCreateUser}>Nouvel utilisateur</button> : <button className="primary-button" type="button" onClick={openCreateBureau}>Nouveau Bureau</button>}
         </div>
       </header>

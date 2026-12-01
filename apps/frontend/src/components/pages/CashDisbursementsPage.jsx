@@ -148,7 +148,7 @@ export function CashDisbursementsPage() {
       <header className="hero list-page-header">
         <div><span className="eyebrow">Caisse</span><h1>Sorties de caisse</h1></div>
         <div className="hero-actions">
-          <button className="primary-button list-action-button" type="button" onClick={() => beginCreate("disbursement")}>Nouveau bon de sortie</button>
+          <button className="secondary-button" type="button" onClick={refresh} disabled={loading}>{loading ? "Actualisation…" : "Actualiser"}</button><button className="primary-button list-action-button" type="button" onClick={() => beginCreate("disbursement")}>Nouveau bon de sortie</button>
           <button className="secondary-button" type="button" onClick={exportCsv}>Export CSV</button>
         </div>
       </header>
