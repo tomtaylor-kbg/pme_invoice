@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import * as Notifications from "expo-notifications";
 import { request } from "../api";
+import { registerForPushNotifications } from "../notifications";
 import { useThemeStyles } from "../styles";
 
 export function UserSettingsModal({ visible, apiUrl, token, user, theme, onThemeChange, onUserChange, onLogout, onClearCache, onClose, appVersion = "1.0.0" }) {
@@ -10,6 +12,7 @@ export function UserSettingsModal({ visible, apiUrl, token, user, theme, onTheme
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [status, setStatus] = useState("");
+  const [notificationStatus, setNotificationStatus] = useState("Vérification…");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -19,6 +22,7 @@ export function UserSettingsModal({ visible, apiUrl, token, user, theme, onTheme
     setCurrentPassword("");
     setNewPassword("");
     setStatus("");
+    Notifications.getPermissionsAsync().then((permission) => setNotificationStatus(permission.status === "granted" ? "Activées" : permission.status === "denied" ? "Bloquées" : "À activer")).catch(() => setNotificationStatus("Indisponibles"));
   }, [visible, user]);
 
   async function saveProfile() {
@@ -56,6 +60,16 @@ export function UserSettingsModal({ visible, apiUrl, token, user, theme, onTheme
     setStatus("Cache local vidé. Les données seront rechargées depuis le serveur.");
   }
 
+  async function enableNotifications() {
+    setNotificationStatus("Activation…");
+    try {
+      const pushToken = await registerForPushNotifications(apiUrl, token);
+      setNotificationStatus(pushToken ? "Activées" : "À autoriser sur l’appareil");
+    } catch (error) {
+      setNotificationStatus(error.message || "Indisponibles");
+    }
+  }
+
   return <Modal animationType="slide" transparent visible={visible} onRequestClose={onClose}>
     <View style={styles.modalBackdrop}><View style={styles.modalCard}>
       <ScrollView contentContainerStyle={styles.settingsContent} keyboardShouldPersistTaps="handled"><View style={styles.settingsTopbar}><Text style={styles.modalTitle}>Réglages</Text><Pressable onPress={onClose} style={styles.settingsClose}><Text style={styles.settingsCloseText}>×</Text></Pressable></View>
@@ -66,8 +80,8 @@ export function UserSettingsModal({ visible, apiUrl, token, user, theme, onTheme
         <Text style={styles.settingsSectionTitle}>Profil</Text>
         <Text style={styles.settingsLabel}>Nom</Text><TextInput value={name} onChangeText={setName} style={styles.input} />
         <Text style={styles.settingsLabel}>E-mail</Text><TextInput value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" style={styles.input} />
-        <Text style={styles.settingsLabel}>Mot de passe actuel</Text><TextInput value={currentPassword} onChangeText={setCurrentPassword} secureTextEntry style={styles.input} placeholder="Uniquement pour le modifier" />
-        <Text style={styles.settingsLabel}>Nouveau mot de passe</Text><TextInput value={newPassword} onChangeText={setNewPassword} secureTextEntry style={styles.input} placeholder="8 caractères minimum" />
+        <Text style={styles.settingsLabel}>Mot de passe actuel</Text><TextInput value={currentPassword} onChangeText={setCurrentPassword} secureTextEntry style={styles.input} placeholder="Saisir le mot de passe actuel" />
+        <Text style={styles.settingsLabel}>Nouveau mot de passe</Text><TextInput value={newPassword} onChangeText={setNewPassword} secureTextEntry style={styles.input} placeholder="Saisir le nouveau mot de passe" />
         <Pressable onPress={saveProfile} disabled={saving} style={styles.primary}><Text style={styles.primaryText}>{saving ? "Enregistrement…" : "Enregistrer le profil"}</Text></Pressable>
 
         <Text style={styles.settingsSectionTitle}>Apparence</Text>
@@ -77,7 +91,7 @@ export function UserSettingsModal({ visible, apiUrl, token, user, theme, onTheme
         <View style={styles.settingsGroup}><Pressable onPress={synchronize} style={styles.settingsAction}><Text style={styles.settingsActionText}>Synchroniser maintenant</Text></Pressable><Pressable onPress={clearCache} style={styles.settingsAction}><Text style={styles.settingsActionText}>Vider le cache local</Text></Pressable></View>
 
         <Text style={styles.settingsSectionTitle}>Sécurité et notifications</Text>
-        <View style={styles.settingsGroup}><View style={styles.settingsComingSoon}><Text style={styles.settingsLabel}>Verrouillage biométrique</Text><Text style={styles.settingsHint}>Bientôt</Text></View><View style={styles.settingsComingSoon}><Text style={styles.settingsLabel}>Notifications</Text><Text style={styles.settingsHint}>Bientôt</Text></View></View>
+        <View style={styles.settingsGroup}><View style={styles.settingsComingSoon}><Text style={styles.settingsLabel}>Verrouillage biométrique</Text><Text style={styles.settingsHint}>Bientôt</Text></View><Pressable style={styles.settingsComingSoon} onPress={enableNotifications}><Text style={styles.settingsLabel}>Notifications</Text><Text style={styles.settingsHint}>{notificationStatus}</Text></Pressable></View>
 
         <Text style={styles.settingsSectionTitle}>Support</Text>
         <Text style={styles.settingsHint}>Version {appVersion}</Text>

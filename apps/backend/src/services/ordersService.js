@@ -1,6 +1,6 @@
 const { Prisma } = require("@prisma/client");
 const { paginateResult } = require("../utils/pagination");
-const { sendOrderAssignmentNotification, sendOrderResumeNotification } = require("./pushNotificationsService");
+const { sendOrderAssignmentNotification, sendOrderResumeNotification, sendOrderStatusNotification } = require("./pushNotificationsService");
 const { buildInvoiceNumber } = require("../utils/invoiceNumber");
 
 const ORDER_STATUSES = new Set(["pending", "ready", "assigned", "processing", "blocked", "completed", "validated", "delivered", "invoiced", "cancelled"]);
@@ -155,10 +155,17 @@ async function listOrders(prisma, user, pagination = null, filters = {}) {
     { client: { is: { company: { contains: search, mode: "insensitive" } } } },
     { lines: { some: { description: { contains: search, mode: "insensitive" } } } }
   ] }];
-  const ordersQuery = prisma.order.findMany({ where, orderBy: [{ status: "asc" }, { createdAt: "desc" }], ...(pagination ? { skip: pagination.skip, take: pagination.take } : {}), select: orderListSelect() });
+  const ordersQuery = prisma.order.findMany({ where, orderBy: { createdAt: "desc" }, select: orderListSelect() });
   const countPromise = pagination ? prisma.order.count({ where }) : null;
   const orders = await ordersQuery;
-  const items = orders.map((order) => serializeOrderList(order, { hideAmount: ["order_operator", "order_manager"].includes(user?.role) }));
+  const statusPriority = ["pending", "ready", "assigned", "processing", "blocked", "completed", "validated", "delivered", "invoiced", "cancelled"];
+  orders.sort((left, right) => {
+    const priorityDifference = statusPriority.indexOf(left.status) - statusPriority.indexOf(right.status);
+    if (priorityDifference) return priorityDifference;
+    return new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime();
+  });
+  const visibleOrders = pagination ? orders.slice(pagination.skip, pagination.skip + pagination.take) : orders;
+  const items = visibleOrders.map((order) => serializeOrderList(order, { hideAmount: ["order_operator", "order_manager"].includes(user?.role) }));
   if (!pagination) return items;
   return paginateResult(items, await countPromise, pagination);
 }
@@ -333,6 +340,11 @@ async function transitionOrder(prisma, id, actionName, data = {}, user) {
     error.code = "ORDER_BLOCK_REASON_REQUIRED";
     throw error;
   }
+  if (actionName === "resume" && user?.role !== "order_operator" && !String(data.resumeReason || "").trim()) {
+    const error = new Error("Un motif est obligatoire pour reprendre une commande en tant que gestionnaire.");
+    error.code = "ORDER_RESUME_REASON_REQUIRED";
+    throw error;
+  }
   const timestamp = new Date();
   const updateData = { status: action.to };
   if (actionName === "block") updateData.blockedReason = String(data.blockedReason).trim();
@@ -341,10 +353,13 @@ async function transitionOrder(prisma, id, actionName, data = {}, user) {
   if (actionName === "complete") { updateData.completedAt = timestamp; updateData.completedById = user?.id || null; }
   if (actionName === "deliver") { updateData.deliveredAt = timestamp; updateData.deliveredById = user?.id || null; }
   const updated = await prisma.$transaction(async (tx) => {
-    await tx.orderEvent.create({ data: { orderId: id, userId: user?.id || null, action: action.action, fromStatus: existing.status, toStatus: action.to, note: data.blockedReason ? String(data.blockedReason).trim() : null } });
+    await tx.orderEvent.create({ data: { orderId: id, userId: user?.id || null, action: action.action, fromStatus: existing.status, toStatus: action.to, note: data.blockedReason ? String(data.blockedReason).trim() : data.resumeReason ? String(data.resumeReason).trim() : null } });
     return tx.order.update({ where: { id }, data: updateData, include: orderInclude() });
   }, TRANSACTION_OPTIONS);
-  if (actionName === "resume" && existing.operatorId && ["admin", "director", "order_manager"].includes(user?.role)) void sendOrderResumeNotification(prisma, existing, existing.operatorId).catch(() => {});
+  if (actionName === "resume" && existing.operatorId && ["admin", "director", "order_manager"].includes(user?.role)) void sendOrderResumeNotification(prisma, updated, existing.operatorId, data.resumeReason).catch(() => {});
+  const statusLabels = { started: "en cours", blocked: "bloquée", resumed: "en cours", completed: "terminée", delivered: "livrée", cancelled: "annulée", released: "remise à la production" };
+  if (user?.role === "order_operator" && updated.managerId && statusLabels[action.action]) void sendOrderStatusNotification(prisma, updated, updated.managerId, action.action, statusLabels[action.action]).catch(() => {});
+  if (user?.role !== "order_operator" && updated.operatorId && ["released", "delivered", "cancelled"].includes(action.action)) void sendOrderStatusNotification(prisma, updated, updated.operatorId, action.action, statusLabels[action.action]).catch(() => {});
   return serializeOrder(updated, { hideAmount: ["order_operator", "order_manager"].includes(user?.role) });
 }
 

@@ -1,7 +1,7 @@
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { formatAmount } from "../api";
 import { useThemeStyles } from "../styles";
-export function Loading() { const styles = useThemeStyles(); return <View style={styles.loading}><ActivityIndicator size="large" color="#126f5b" /></View>; }
+export function Loading() { const styles = useThemeStyles(); return <View style={styles.loading}><ActivityIndicator size="large" color="#2563eb" /></View>; }
 export function SectionTitle({ title }) { const styles = useThemeStyles(); return <Text style={styles.sectionTitle}>{title}</Text>; }
 export function Metric({ label, value }) { const styles = useThemeStyles(); return <View style={styles.metric}><Text style={styles.metricValue}>{value}</Text><Text style={styles.muted}>{label}</Text></View>; }
 export function ListRow({ title, subtitle, meta, leading, right, onPress }) { const styles = useThemeStyles(); const content = <>{leading ? <View style={styles.listRowLeading}>{leading}</View> : null}<View style={styles.rowBody}><Text style={styles.rowTitle}>{title}</Text>{subtitle ? <Text style={styles.muted}>{subtitle}</Text> : null}{meta ? <Text style={styles.muted}>{meta}</Text> : null}</View>{right ? <View style={styles.listRowRight}>{right}</View> : null}</>; return onPress ? <Pressable style={styles.dataListRow} onPress={onPress} accessibilityRole="button">{content}</Pressable> : <View style={styles.dataListRow}>{content}</View>; }

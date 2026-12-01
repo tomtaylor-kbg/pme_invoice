@@ -15,7 +15,7 @@ export async function registerForPushNotifications(apiUrl, token) {
       name: "Commandes",
       importance: Notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 250, 250, 250],
-      lightColor: "#126f5b"
+      lightColor: "#2563eb"
     });
   }
   const current = await Notifications.getPermissionsAsync();

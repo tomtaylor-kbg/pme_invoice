@@ -19,8 +19,14 @@ async function sendOrderAssignmentNotification(prisma, order, operatorId) {
   return sendOrderNotification(prisma, order, operatorId, { title: "Nouvelle commande assignée", body: `${order.number} vous a été assignée.`, type: "order_assigned" });
 }
 
-async function sendOrderResumeNotification(prisma, order, operatorId) {
-  return sendOrderNotification(prisma, order, operatorId, { title: "Commande débloquée", body: `${order.number} peut reprendre la production.`, type: "order_resumed" });
+async function sendOrderResumeNotification(prisma, order, operatorId, reason = "") {
+  const suffix = reason ? ` Motif : ${reason}` : "";
+  return sendOrderNotification(prisma, order, operatorId, { title: "Commande débloquée", body: `${order.number} peut reprendre la production.${suffix}`, type: "order_resumed" });
 }
 
-module.exports = { sendOrderAssignmentNotification, sendOrderResumeNotification };
+async function sendOrderStatusNotification(prisma, order, userId, action, label) {
+  if (!userId) return;
+  return sendOrderNotification(prisma, order, userId, { title: `Commande ${label.toLowerCase()}`, body: `${order.number} est maintenant ${label.toLowerCase()}.`, type: `order_${action}` });
+}
+
+module.exports = { sendOrderAssignmentNotification, sendOrderResumeNotification, sendOrderStatusNotification };
