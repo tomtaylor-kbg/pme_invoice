@@ -184,6 +184,11 @@ async function createOrder(prisma, data, userOrId) {
   const lines = normalizeLines(data.lines);
   if (!data.clientId && !String(data.manualClientName || "").trim()) throw new Error("Un client ou un nom de client ponctuel est obligatoire.");
   if (!lines.length) throw new Error("La commande doit contenir au moins une ligne.");
+  if (data.operatorId) {
+    const error = new Error("Une commande en attente d’encaissement doit être encaissée avant affectation.");
+    error.code = "ORDER_ASSIGNMENT_PAYMENT_REQUIRED";
+    throw error;
+  }
   if (workspaceId && data.clientId) {
     const client = await prisma.client.findFirst({ where: { id: data.clientId, workspaceId }, select: { id: true } });
     if (!client) throw new Error("Le client sélectionné n’appartient pas à ce Bureau.");
@@ -261,6 +266,11 @@ async function updateOrder(prisma, id, data, user) {
   }
   const requestedStatus = data.status;
   const isOperator = user?.role === "order_operator";
+  if (data.operatorId && existing.status === "pending") {
+    const error = new Error("Une commande en attente d’encaissement doit être encaissée avant affectation.");
+    error.code = "ORDER_ASSIGNMENT_PAYMENT_REQUIRED";
+    throw error;
+  }
   if (data.operatorId !== undefined && ["completed", "validated", "delivered", "invoiced", "cancelled"].includes(existing.status)) {
     const error = new Error("L’affectation est verrouillée pour une commande terminée ou livrée.");
     error.code = "ORDER_OPERATOR_LOCKED";
@@ -279,7 +289,7 @@ async function updateOrder(prisma, id, data, user) {
     throw new Error("L’opérateur peut uniquement faire avancer sa commande ou signaler un blocage.");
   }
   const lines = Array.isArray(data.lines) ? normalizeLines(data.lines) : null;
-  const resultingStatus = requestedStatus || (data.operatorId && existing.status === "pending" ? "assigned" : existing.status);
+  const resultingStatus = requestedStatus || (data.operatorId && ["pending", "ready"].includes(existing.status) ? "assigned" : existing.status);
   const updated = await prisma.$transaction(async (tx) => {
     await tx.order.update({ where: { id }, data: {
       ...(requestedStatus !== undefined ? { status: requestedStatus } : {}),
@@ -303,7 +313,7 @@ async function updateOrder(prisma, id, data, user) {
     }
     return tx.order.findUnique({ where: { id }, include: orderInclude() });
   }, TRANSACTION_OPTIONS);
-  if (data.operatorId && data.operatorId !== existing.operatorId && resultingStatus === "assigned") void sendOrderAssignmentNotification(prisma, updated, data.operatorId).catch(() => {});
+  if (data.operatorId && data.operatorId !== existing.operatorId && resultingStatus === "assigned") void sendOrderAssignmentNotification(prisma, updated, data.operatorId).catch((error) => console.error("Unable to send order assignment notification", error));
   return serializeOrder(updated, { hideAmount: ["order_operator", "order_manager"].includes(user?.role) });
 }
 

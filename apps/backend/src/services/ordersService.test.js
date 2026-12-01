@@ -114,6 +114,15 @@ test("une commande encaissée verrouille ses données commerciales", async () =>
   );
 });
 
+test("une commande en attente d'encaissement ne peut pas être affectée", async () => {
+  const prisma = { order: { findUnique: async () => orderFixture({ status: "pending", operatorId: null, operator: null }) } };
+
+  await assert.rejects(
+    updateOrder(prisma, "order-1", { operatorId: "operator-2" }, { id: "manager-1", role: "order_manager" }),
+    (error) => error.code === "ORDER_ASSIGNMENT_PAYMENT_REQUIRED"
+  );
+});
+
 test("une commande encaissée peut encore être affectée à un opérateur", async () => {
   const existing = orderFixture({ status: "ready", paymentStatus: "paid", operatorId: null, operator: null });
   const updated = orderFixture({ status: "ready", paymentStatus: "paid", operatorId: "operator-2" });
