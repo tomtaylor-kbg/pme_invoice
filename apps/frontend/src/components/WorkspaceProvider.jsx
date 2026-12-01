@@ -460,23 +460,26 @@ export function WorkspaceProvider({ children }) {
         setCurrentWorkspace(selectedWorkspace);
         window.localStorage.setItem(CURRENT_WORKSPACE_STORAGE_KEY, selectedWorkspace.id);
       }
+      const effectiveRole = selectedWorkspace?.role || me?.role;
+      const effectiveUser = { ...me, role: effectiveRole };
+      const canAccessClients = ["admin", "receptionist", "order_manager"].includes(effectiveRole);
       const [dashboard, clientsPayload, workspaceSettingsPayload] = await Promise.all([
         getDashboard(currentToken),
-        getClients(currentToken, { page: 1, pageSize: 100 }),
+        canAccessClients ? getClients(currentToken, { page: 1, pageSize: 100 }) : Promise.resolve([]),
         getWorkspaceSettings(currentToken).catch(() => null)
       ]);
       const clients = clientsPayload?.items || clientsPayload || [];
-      const invoicesPayload = ["admin", "director", "cashier"].includes(me?.role)
+      const invoicesPayload = ["admin", "director", "cashier"].includes(effectiveRole)
         ? await getInvoices(currentToken, { page: 1, pageSize: 100 })
         : [];
       const invoices = invoicesPayload?.items || invoicesPayload || [];
-      const users = ["admin", "director"].includes(me?.role) ? await getUsers(currentToken) : [];
+      const users = ["admin", "director"].includes(effectiveRole) ? await getUsers(currentToken) : [];
       const serverSettings = normalizeWorkspaceSettings(workspaceSettingsPayload?.settings || workspaceSettingsPayload || defaultWorkspaceSettings());
       const legacySettings = legacyWorkspaceSettingsRef.current;
       const shouldRestoreLegacy = Boolean(workspaceSettingsPayload?.created && legacySettings && !workspaceSettingsEqual(legacySettings, defaultWorkspaceSettings()));
       const nextWorkspaceSettings = shouldRestoreLegacy ? normalizeWorkspaceSettings(legacySettings) : serverSettings;
 
-      setUser(me);
+      setUser(effectiveUser);
       setData({
         metrics: dashboard.metrics,
         recentInvoices: dashboard.recentInvoices || [],
@@ -493,7 +496,7 @@ export function WorkspaceProvider({ children }) {
         invoice: {
           ...current.invoice,
           clientId: current.invoice.clientId || clients[0]?.id || "",
-          userId: current.invoice.userId || me?.id || users[0]?.id || "",
+          userId: current.invoice.userId || effectiveUser?.id || users[0]?.id || "",
           issueDate: current.invoice.issueDate || todayISO(),
           dueDate: current.invoice.dueDate || todayISO()
         }
@@ -548,9 +551,9 @@ export function WorkspaceProvider({ children }) {
       setLoading(true);
       setError("");
       try {
-        await login(username, password);
+        const response = await login(username, password);
         setToken("cookie-session");
-        return true;
+        return response?.user || true;
       } catch (err) {
         setError(normalizeError(err));
         return false;

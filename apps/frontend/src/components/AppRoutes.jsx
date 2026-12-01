@@ -20,6 +20,12 @@ import { NotFoundPage } from "./pages/NotFoundPage";
 import { NeedRequestsPage } from "./pages/NeedRequestsPage";
 import { DataLoadingState } from "./ui";
 
+function roleHomePath(role) {
+  if (role === "accountant") return "/cash-reports";
+  if (["order_manager", "order_operator"].includes(role)) return "/orders";
+  return "/dashboard";
+}
+
 function LoginRoute() {
   const navigate = useNavigate();
   const { token, authenticate, loading, error, notifySuccess } = useWorkspace();
@@ -36,7 +42,8 @@ function LoginRoute() {
         const success = await authenticate(username, password);
         if (success) {
           notifySuccess("Connexion réussie", "Bienvenue sur le tableau de bord.");
-          navigate("/dashboard", { replace: true });
+          const workspaceRole = success.workspaces?.find((workspace) => workspace.isDefault)?.role || success.workspaces?.[0]?.role || success.role;
+          navigate(roleHomePath(workspaceRole), { replace: true });
         }
       }}
     />
@@ -60,7 +67,7 @@ function RequireRoles({ allowedRoles, children }) {
     return null;
   }
   if (!allowedRoles.includes(user?.role) && !(user?.role === "director" && allowedRoles.includes("admin"))) {
-    return <Navigate to={["accountant", "cashier"].includes(user?.role) ? (user?.role === "cashier" ? "/dashboard" : "/cash-reports") : ["order_manager", "order_operator"].includes(user?.role) ? "/orders" : "/dashboard"} replace />;
+    return <Navigate to={user?.role === "cashier" ? "/dashboard" : roleHomePath(user?.role)} replace />;
   }
   return children;
 }
@@ -74,7 +81,7 @@ function RequireSetupComplete() {
 
 function HomeRedirect() {
   const { user } = useWorkspace();
-  return <Navigate to={["accountant", "cashier"].includes(user?.role) ? (user?.role === "cashier" ? "/dashboard" : "/cash-reports") : ["order_manager", "order_operator"].includes(user?.role) ? "/orders" : "/dashboard"} replace />;
+  return <Navigate to={user?.role === "cashier" ? "/dashboard" : roleHomePath(user?.role)} replace />;
 }
 
 export function AppRoutes() {
