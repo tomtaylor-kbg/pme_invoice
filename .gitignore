@@ -12,3 +12,6 @@ FEATURES.md
 .env*
 apps/mobile/.expo
 .expo/
+apps/mobile/google-services.json
+apps/mobile/google-service.json
+apps/mobile/googleServiceFile.json

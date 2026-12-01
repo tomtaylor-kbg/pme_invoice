@@ -12,6 +12,10 @@ Ozotoo Invoice est une application de facturation et de gestion de caisse organi
 
 Le projet couvre la facturation, les clients, les pro forma, les bons de livraison, les commandes, les demandes de besoins, les sorties et versements de caisse, les sessions de caisse, les rapports et les utilisateurs.
 
+## Sécurité et configuration mobile
+
+- La configuration Firebase mobile (`apps/mobile/google-services.json`, ainsi que les variantes `google-service.json` et `googleServiceFile.json`) est locale et ne doit jamais être commitée. Elle est explicitement ignorée par `.gitignore`.
+
 ## État Git actuel
 
 - Branche : `master`.

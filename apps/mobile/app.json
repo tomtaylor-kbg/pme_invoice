@@ -9,6 +9,7 @@
     "scheme": "ozotoo-invoice",
     "android": {
       "package": "com.facturation.mobile",
+      "googleServicesFile": "./google-services.json",
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "foregroundImage": "./assets/ozotoo-icon.png",
