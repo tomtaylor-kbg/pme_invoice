@@ -3947,6 +3947,9 @@ tbody tr:hover {
 }
 
 .order-table-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   min-width: 150px;
   flex-wrap: wrap;
   justify-content: flex-end;

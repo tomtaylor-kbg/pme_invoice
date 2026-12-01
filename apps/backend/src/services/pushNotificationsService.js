@@ -1,13 +1,13 @@
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 
-async function sendOrderAssignmentNotification(prisma, order, operatorId) {
+async function sendOrderNotification(prisma, order, operatorId, notification) {
   if (!operatorId || typeof fetch !== "function") return;
   const tokens = await prisma.pushToken.findMany({ where: { userId: operatorId, enabled: true }, select: { token: true } });
   if (!tokens.length) return;
   const response = await fetch(EXPO_PUSH_URL, {
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json" },
-    body: JSON.stringify(tokens.map(({ token }) => ({ to: token, sound: "default", title: "Nouvelle commande assignée", body: `${order.number} vous a été assignée.`, data: { type: "order_assigned", orderId: order.id }, channelId: "orders", priority: "high" })))
+    body: JSON.stringify(tokens.map(({ token }) => ({ to: token, sound: "default", ...notification, data: { type: notification.type, orderId: order.id }, channelId: "orders", priority: "high" })))
   });
   if (!response.ok) throw new Error(`Expo Push API a répondu ${response.status}.`);
   const payload = await response.json().catch(() => ({}));
@@ -15,4 +15,12 @@ async function sendOrderAssignmentNotification(prisma, order, operatorId) {
   if (invalidTokens.length) await prisma.pushToken.updateMany({ where: { token: { in: invalidTokens } }, data: { enabled: false } });
 }
 
-module.exports = { sendOrderAssignmentNotification };
+async function sendOrderAssignmentNotification(prisma, order, operatorId) {
+  return sendOrderNotification(prisma, order, operatorId, { title: "Nouvelle commande assignée", body: `${order.number} vous a été assignée.`, type: "order_assigned" });
+}
+
+async function sendOrderResumeNotification(prisma, order, operatorId) {
+  return sendOrderNotification(prisma, order, operatorId, { title: "Commande débloquée", body: `${order.number} peut reprendre la production.`, type: "order_resumed" });
+}
+
+module.exports = { sendOrderAssignmentNotification, sendOrderResumeNotification };

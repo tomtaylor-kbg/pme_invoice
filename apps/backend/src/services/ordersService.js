@@ -1,6 +1,6 @@
 const { Prisma } = require("@prisma/client");
 const { paginateResult } = require("../utils/pagination");
-const { sendOrderAssignmentNotification } = require("./pushNotificationsService");
+const { sendOrderAssignmentNotification, sendOrderResumeNotification } = require("./pushNotificationsService");
 const { buildInvoiceNumber } = require("../utils/invoiceNumber");
 
 const ORDER_STATUSES = new Set(["pending", "ready", "assigned", "processing", "blocked", "completed", "validated", "delivered", "invoiced", "cancelled"]);
@@ -344,6 +344,7 @@ async function transitionOrder(prisma, id, actionName, data = {}, user) {
     await tx.orderEvent.create({ data: { orderId: id, userId: user?.id || null, action: action.action, fromStatus: existing.status, toStatus: action.to, note: data.blockedReason ? String(data.blockedReason).trim() : null } });
     return tx.order.update({ where: { id }, data: updateData, include: orderInclude() });
   }, TRANSACTION_OPTIONS);
+  if (actionName === "resume" && existing.operatorId && ["admin", "director", "order_manager"].includes(user?.role)) void sendOrderResumeNotification(prisma, existing, existing.operatorId).catch(() => {});
   return serializeOrder(updated, { hideAmount: ["order_operator", "order_manager"].includes(user?.role) });
 }
 

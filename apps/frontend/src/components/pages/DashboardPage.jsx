@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useWorkspace } from "../WorkspaceProvider";
 import { DataLoadingState, OverlayActionButton, OverlayDialog, OverlaySaveIcon, SectionHeader, Table } from "../ui";
 import { buildMonthlyRevenueSeries, formatDate, money } from "../../utils/formatters";
-import { getActiveCashSession, getOrders, openCashSession, transitionOrder } from "../../api";
+import { getActiveCashSession, getDailyCashReport, getOrders, openCashSession, transitionOrder } from "../../api";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 function clientName(invoice) {
@@ -55,15 +55,16 @@ function ReceptionistDashboard({ orders, clients, user, refresh, navigate, isHyd
   </div>;
 }
 
-function CashierDashboard({ orders, invoices, cashSession, refresh, navigate, isHydrating, loading, currency, onRelease }) {
+function CashierDashboard({ orders, invoices, cashSession, dailyReport, refresh, navigate, isHydrating, loading, currency, onRelease }) {
   const pendingOrders = orders.filter((order) => order.status === "pending");
   const readyOrders = orders.filter((order) => order.status === "ready");
-  const paidToday = invoices.filter((invoice) => invoice.status === "paid" && (invoice.currency || "USD") === currency);
-  const collectedToday = paidToday.reduce((sum, invoice) => sum + Number(invoice.total || 0), 0);
+  const collectedToday = Number(dailyReport?.inTotals?.[currency] || 0);
+  const disbursedToday = Number(dailyReport?.outTotals?.[currency] || 0);
+  const dailyNet = Number(dailyReport?.netTotals?.[currency] || 0);
   const pendingAmount = pendingOrders.filter((order) => (order.currency || currency) === currency).reduce((sum, order) => sum + Number(order.total || 0), 0);
   const cashBalance = Number(cashSession?.expectedBalances?.[currency] ?? (cashSession?.currency === currency ? cashSession?.expectedBalance : 0) ?? 0);
   const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
-  const movementsToday = (cashSession?.movements || []).filter((movement) => new Date(movement.createdAt) >= todayStart).sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt)).slice(0, 5);
+  const movementsToday = (dailyReport?.sessions || []).flatMap((session) => session.movements || []).filter((movement) => new Date(movement.createdAt) >= todayStart).sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt)).slice(0, 5);
   const waitingMinutes = (order) => Math.max(0, Math.floor((Date.now() - new Date(order.createdAt || order.issueDate).getTime()) / 60000));
 
   return <div className="page-shell dashboard-page cashier-dashboard">
@@ -79,9 +80,9 @@ function CashierDashboard({ orders, invoices, cashSession, refresh, navigate, is
         </section>
         <section className="cashier-summary-grid" aria-label="Indicateurs de caisse">
           <article className={`panel cashier-summary-card pending ${pendingOrders.length ? "has-work" : "is-empty"}`}><span>À encaisser</span><strong>{pendingOrders.length}</strong><small>{money(pendingAmount, currency)} en attente</small></article>
-          <article className="panel cashier-summary-card received"><span>Encaissé aujourd’hui</span><strong>{money(collectedToday, currency)}</strong><small>{paidToday.length} facture{paidToday.length > 1 ? "s" : ""} payée{paidToday.length > 1 ? "s" : ""}</small></article>
-          <article className="panel cashier-summary-card balance"><span>Solde en caisse</span><strong>{cashSession ? money(cashBalance, currency) : "—"}</strong><small>{cashSession ? "Dernier mouvement" : "Session fermée"}</small></article>
-          <article className="panel cashier-summary-card invoices"><span>Factures à suivre</span><strong>{invoices.filter((invoice) => Number(invoice.balanceDue ?? 0) > 0).length}</strong><small>Solde restant dû</small></article>
+          <article className="panel cashier-summary-card received"><span>Encaissé aujourd’hui</span><strong>{money(collectedToday, currency)}</strong><small>Mouvements entrants du jour</small></article>
+          <article className="panel cashier-summary-card disbursed"><span>Décaissements aujourd’hui</span><strong>{money(disbursedToday, currency)}</strong><small>Mouvements sortants du jour</small></article>
+          <article className="panel cashier-summary-card balance"><span>Net du jour</span><strong className={dailyNet < 0 ? "text-danger" : ""}>{money(dailyNet, currency)}</strong><small>Encaissements − décaissements</small></article>
         </section>
         <section className="cashier-work-grid">
           <div className="panel cashier-queue"><SectionHeader title="À encaisser" buttonLabel="Voir la file" onButtonClick={() => navigate("/orders?status=pending")} /><span className="cashier-section-count">{pendingOrders.length} en attente</span>{pendingOrders.length ? pendingOrders.slice(0, 5).map((order) => <div className="cashier-order-row" key={order.id}><div><strong>{order.number}</strong><small>{order.client?.company || order.client?.displayName || order.customerName || order.customerCompany || "Client ponctuel"} · en attente depuis {waitingMinutes(order)} min</small></div><strong>{money(order.total, order.currency)}</strong><button className="secondary-button" type="button" onClick={() => navigate(`/orders?pay=${encodeURIComponent(order.id)}`)}>Encaisser</button></div>) : <p className="cashier-empty-state">Aucune commande en attente.</p>}</div>
@@ -111,6 +112,7 @@ export function DashboardPage() {
   const [cashierOrders, setCashierOrders] = useState([]);
   const [cashierOrdersLoading, setCashierOrdersLoading] = useState(false);
   const [cashierSession, setCashierSession] = useState(null);
+  const [cashierDailyReport, setCashierDailyReport] = useState(null);
   const disbursements = data.cashDisbursements || [];
   const matchingInvoices = invoices.filter((invoice) => (invoice.currency || "USD") === currency);
   const activityInvoices = data.recentInvoices || [];
@@ -157,12 +159,14 @@ export function DashboardPage() {
     if (user?.role !== "cashier") return;
     setCashierOrdersLoading(true);
     try {
-      const [ordersResult, session] = await Promise.all([getOrders(token, { pageSize: 100 }), getActiveCashSession(token)]);
+      const [ordersResult, session, dailyReport] = await Promise.all([getOrders(token, { pageSize: 100 }), getActiveCashSession(token), getDailyCashReport(token)]);
       setCashierOrders(ordersResult.items || ordersResult || []);
       setCashierSession(session);
+      setCashierDailyReport(dailyReport);
     } catch {
       setCashierOrders([]);
       setCashierSession(null);
+      setCashierDailyReport(null);
     } finally {
       setCashierOrdersLoading(false);
     }
@@ -202,7 +206,7 @@ export function DashboardPage() {
     return <ReceptionistDashboard orders={receptionOrders} clients={data.clients || []} user={user} refresh={async () => { await refresh(); await loadReceptionOrders(); }} navigate={navigate} isHydrating={isHydrating} loading={receptionOrdersLoading} />;
   }
   if (user?.role === "cashier") {
-    return <CashierDashboard orders={cashierOrders} invoices={invoices} cashSession={cashierSession} refresh={async () => { await refresh(); await loadCashierData(); }} navigate={navigate} isHydrating={isHydrating} loading={cashierOrdersLoading} currency={workspaceSettings.defaultCurrency || "USD"} onRelease={releaseCashierOrder} />;
+    return <CashierDashboard orders={cashierOrders} invoices={invoices} cashSession={cashierSession} dailyReport={cashierDailyReport} refresh={async () => { await refresh(); await loadCashierData(); }} navigate={navigate} isHydrating={isHydrating} loading={cashierOrdersLoading} currency={workspaceSettings.defaultCurrency || "USD"} onRelease={releaseCashierOrder} />;
   }
   return (
     <div className="page-shell dashboard-page">
