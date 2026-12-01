@@ -29,4 +29,29 @@ async function sendOrderStatusNotification(prisma, order, userId, action, label)
   return sendOrderNotification(prisma, order, userId, { title: `Commande ${label.toLowerCase()}`, body: `${order.number} est maintenant ${label.toLowerCase()}.`, type: `order_${action}` });
 }
 
-module.exports = { sendOrderAssignmentNotification, sendOrderResumeNotification, sendOrderStatusNotification };
+async function sendOrderManagerStatusNotification(prisma, order, action, label, fallbackUserId = null) {
+  const managerIds = new Set(fallbackUserId ? [fallbackUserId] : []);
+  if (order.workspaceId) {
+    const managers = await prisma.user.findMany({
+      where: { memberships: { some: { workspaceId: order.workspaceId, status: "active", role: { in: ["admin", "director", "order_manager"] } } } },
+      select: { id: true }
+    });
+    managers.forEach(({ id }) => managerIds.add(id));
+  }
+  await Promise.all([...managerIds].map((userId) => sendOrderStatusNotification(prisma, order, userId, action, label)));
+}
+
+async function sendNewOrderNotification(prisma, order, excludedUserId = null) {
+  if (!order.workspaceId) return;
+  const managers = await prisma.user.findMany({
+    where: { memberships: { some: { workspaceId: order.workspaceId, status: "active", role: { in: ["admin", "director", "order_manager"] } } } },
+    select: { id: true }
+  });
+  await Promise.all(managers.filter(({ id }) => id !== excludedUserId).map(({ id }) => sendOrderNotification(prisma, order, id, {
+    title: "Nouvelle commande",
+    body: `${order.number} vient d’être créée.`,
+    type: "order_created"
+  })));
+}
+
+module.exports = { sendOrderAssignmentNotification, sendOrderResumeNotification, sendOrderStatusNotification, sendOrderManagerStatusNotification, sendNewOrderNotification };

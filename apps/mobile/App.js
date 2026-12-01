@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import { request, setCurrentWorkspaceId } from "./src/api";
+import { request, setCurrentUserScope, setCurrentWorkspaceId } from "./src/api";
 import * as Notifications from "expo-notifications";
 import { LoginScreen } from "./src/screens/LoginScreen";
 import { WorkspaceScreen } from "./src/screens/WorkspaceScreen";
@@ -38,6 +38,7 @@ function AppContent() {
           try {
             const user = await request(apiUrl, "/api/auth/me", { token });
             const workspace = selectWorkspace(user, savedWorkspaceId);
+            setCurrentUserScope(user?.id);
             setCurrentWorkspaceId(workspace?.id);
             session = { token, user, workspaceId: workspace?.id || "" };
           } catch {
@@ -69,6 +70,7 @@ function AppContent() {
 
   function handleLogin(user, token) {
     const workspace = selectWorkspace(user);
+    setCurrentUserScope(user?.id);
     setCurrentWorkspaceId(workspace?.id);
     if (workspace?.id) void setStoredValue(WORKSPACE_KEY, workspace.id);
     setBootstrap((current) => ({ ...current, session: { user, token, workspaceId: workspace?.id || "" } }));
@@ -85,6 +87,7 @@ function AppContent() {
   function handleLogout() {
     if (bootstrap.session) void removePushToken(bootstrap.apiUrl, bootstrap.session.token, pushToken.current).catch(() => {});
     pushToken.current = null;
+    setCurrentUserScope("");
     setCurrentWorkspaceId("");
     void deleteStoredValue(TOKEN_KEY);
     void deleteStoredValue(WORKSPACE_KEY);

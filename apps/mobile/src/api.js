@@ -1,11 +1,16 @@
 let currentWorkspaceId = "";
+let currentUserScope = "";
 
 export function setCurrentWorkspaceId(workspaceId) {
   currentWorkspaceId = String(workspaceId || "").trim();
 }
 
+export function setCurrentUserScope(userId) {
+  currentUserScope = String(userId || "").trim();
+}
+
 export function cacheKey(path) {
-  return `${currentWorkspaceId || "default"}:${path}`;
+  return `${currentWorkspaceId || "default"}:${currentUserScope || "anonymous"}:${path}`;
 }
 
 export async function request(apiUrl, path, { token, method = "GET", body, mobile = false } = {}) {

@@ -1,6 +1,6 @@
 const { Prisma } = require("@prisma/client");
 const { paginateResult } = require("../utils/pagination");
-const { sendOrderAssignmentNotification, sendOrderResumeNotification, sendOrderStatusNotification } = require("./pushNotificationsService");
+const { sendOrderAssignmentNotification, sendOrderResumeNotification, sendOrderStatusNotification, sendOrderManagerStatusNotification, sendNewOrderNotification } = require("./pushNotificationsService");
 const { buildInvoiceNumber } = require("../utils/invoiceNumber");
 
 const ORDER_STATUSES = new Set(["pending", "ready", "assigned", "processing", "blocked", "completed", "validated", "delivered", "invoiced", "cancelled"]);
@@ -232,6 +232,7 @@ async function createOrder(prisma, data, userOrId) {
     return tx.order.findUnique({ where: { id: created.id }, include: orderInclude() });
   }, TRANSACTION_OPTIONS);
   if (data.operatorId) void sendOrderAssignmentNotification(prisma, created, data.operatorId).catch(() => {});
+  void sendNewOrderNotification(prisma, created, userId).catch((error) => console.error("Unable to send new order notification", error));
   return serializeOrder(created, { hideAmount });
 }
 
@@ -373,7 +374,7 @@ async function transitionOrder(prisma, id, actionName, data = {}, user) {
   }, TRANSACTION_OPTIONS);
   if (actionName === "resume" && existing.operatorId && ["admin", "director", "order_manager"].includes(user?.role)) void sendOrderResumeNotification(prisma, updated, existing.operatorId, data.resumeReason).catch(() => {});
   const statusLabels = { started: "en cours", blocked: "bloquée", resumed: "en cours", completed: "terminée", delivered: "livrée", cancelled: "annulée", released: "remise à la production" };
-  if (user?.role === "order_operator" && updated.managerId && statusLabels[action.action]) void sendOrderStatusNotification(prisma, updated, updated.managerId, action.action, statusLabels[action.action]).catch(() => {});
+  if (user?.role === "order_operator" && statusLabels[action.action]) void sendOrderManagerStatusNotification(prisma, updated, action.action, statusLabels[action.action], updated.managerId).catch((error) => console.error("Unable to send order manager notification", error));
   if (user?.role !== "order_operator" && updated.operatorId && ["released", "delivered", "cancelled"].includes(action.action)) void sendOrderStatusNotification(prisma, updated, updated.operatorId, action.action, statusLabels[action.action]).catch(() => {});
   return serializeOrder(updated, { hideAmount: ["order_operator", "order_manager"].includes(user?.role) });
 }
