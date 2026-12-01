@@ -4,6 +4,7 @@ import { useWorkspace } from "../WorkspaceProvider";
 import { DataLoadingState, OverlayActionButton, OverlayDialog, OverlaySaveIcon, SectionHeader, Table } from "../ui";
 import { buildMonthlyRevenueSeries, formatDate, money } from "../../utils/formatters";
 import { getActiveCashSession, getOrders, openCashSession, transitionOrder } from "../../api";
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 function clientName(invoice) {
   const client = invoice.client || {};
@@ -120,11 +121,6 @@ export function DashboardPage() {
   const otherDisbursedAmount = otherDisbursements.reduce((sum, record) => sum + Number(record.amount || 0), 0);
   const monthlyRevenue = buildMonthlyRevenueSeries(matchingInvoices, 12);
   const maxRevenue = Math.max(...monthlyRevenue.map((point) => point.value), 1);
-  const chartPoints = monthlyRevenue.map((point, index) => ({
-    ...point,
-    x: monthlyRevenue.length === 1 ? 50 : index / (monthlyRevenue.length - 1) * 100,
-    y: 92 - point.value / maxRevenue * 78
-  }));
   const openInvoices = matchingInvoices.filter((invoice) => Number(invoice.balanceDue ?? invoice.total) > 0 && invoice.status !== "draft");
   const overdueInvoices = openInvoices.filter((invoice) => invoice.status === "overdue");
   const currentInvoices = openInvoices.filter((invoice) => invoice.status !== "overdue");
@@ -247,15 +243,16 @@ export function DashboardPage() {
           <div className="panel activity-revenue-panel">
             <div className="dashboard-chart-heading"><h2>Chiffre d’affaires mensuel</h2><span>12 derniers mois</span></div>
             <div className="activity-revenue-chart">
-              <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={`Chiffre d’affaires mensuel en ${currency}`}>
-                <line x1="0" y1="92" x2="100" y2="92" className="revenue-axis" />
-                <line x1="0" y1="53" x2="100" y2="53" className="revenue-grid-line" />
-                <line x1="0" y1="14" x2="100" y2="14" className="revenue-grid-line" />
-                <polyline points={chartPoints.map((point) => `${point.x},${point.y}`).join(" ")} className="revenue-line" />
-                {chartPoints.map((point) => <circle key={point.key} cx={point.x} cy={point.y} r="1.4" className="revenue-point"><title>{`${point.label}: ${money(point.value, currency)}`}</title></circle>)}
-              </svg>
-              <div className="activity-revenue-labels">
-                {chartPoints.map((point) => <span key={point.key} title={money(point.value, currency)}>{point.label}</span>)}
+              <div className="revenue-chart" role="img" aria-label={`Chiffre d’affaires mensuel en ${currency}`}>
+                <ResponsiveContainer width="100%" height={190}>
+                  <LineChart data={monthlyRevenue} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
+                    <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="2 2" />
+                    <XAxis dataKey="label" tick={{ fill: "var(--muted)", fontSize: 11 }} axisLine={{ stroke: "var(--border)" }} tickLine={false} interval={0} />
+                    <YAxis hide domain={[0, maxRevenue]} />
+                    <Tooltip formatter={(value) => money(value, currency)} labelFormatter={(label) => label} contentStyle={{ background: "var(--panel-strong)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--text)" }} />
+                    <Line type="monotone" dataKey="value" stroke="var(--accent-color)" strokeWidth={2} dot={{ r: 3, fill: "var(--panel-strong)", stroke: "var(--accent-color)", strokeWidth: 2 }} activeDot={{ r: 5 }} />
+                  </LineChart>
+                </ResponsiveContainer>
               </div>
             </div>
           </div>
