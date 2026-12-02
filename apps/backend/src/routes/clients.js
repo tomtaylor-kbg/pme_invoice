@@ -8,7 +8,7 @@ function createClientsRouter({ prisma, requireAuth, requireWorkspace }) {
   const router = express.Router();
   router.use(requireAuth, requireWorkspace);
 
-  router.get("/", requireRole("admin", "receptionist", "order_manager"), async (req, res, next) => {
+  router.get("/", requireRole("admin", "receptionist", "cashier", "order_manager"), async (req, res, next) => {
     try {
       res.json(await listClients(prisma, req.workspace.id, parsePagination(req.query), { search: req.query.search, status: req.query.status, clientType: req.query.clientType }));
     } catch (error) {

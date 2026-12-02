@@ -4607,6 +4607,10 @@ tbody tr:hover {
   border-bottom: 1px solid var(--border);
 }
 
+.cash-report-summary-head > :not(:first-child) {
+  text-align: right;
+}
+
 .cash-report-summary-row {
   border-bottom: 1px solid var(--border);
 }
@@ -4647,6 +4651,16 @@ tbody tr:hover {
   padding: 11px 4px;
   border-bottom: 1px solid var(--border);
   align-items: center;
+}
+
+.report-operation-row.report-operation-month {
+  grid-template-columns: .3fr .9fr 1.15fr minmax(240px, 2.5fr) 1.25fr;
+  min-width: 900px;
+}
+
+.report-operation-row.report-operation-day {
+  grid-template-columns: .35fr 1.1fr minmax(240px, 2.6fr) 1.2fr;
+  min-width: 700px;
 }
 
 .report-operation-row> :last-child {
@@ -6062,6 +6076,54 @@ tbody tr:hover {
   padding-top: 2px;
 }
 
+.order-final-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2.4fr) minmax(210px, .8fr);
+  align-items: stretch;
+  gap: 16px;
+}
+
+.order-notes-field {
+  display: grid;
+  gap: 6px;
+}
+
+.order-notes-field textarea {
+  width: 100%;
+  min-height: 96px;
+}
+
+.order-total-row {
+  align-self: end;
+  min-height: 52px;
+  padding: 14px 16px;
+  border: 1px solid rgba(37, 99, 235, 0.2);
+  border-left: 4px solid var(--primary);
+  border-radius: 14px;
+  background: rgba(37, 99, 235, 0.08);
+  color: var(--text);
+}
+
+.order-total-row span {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.order-total-row strong {
+  color: var(--primary);
+  font-size: 1.08rem;
+}
+
+@media (max-width: 640px) {
+  .order-final-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .order-total-row {
+    justify-content: space-between;
+  }
+}
+
 .proforma-line label {
   display: grid;
   gap: 6px;
@@ -6539,6 +6601,64 @@ tbody tr:hover {
 
 .invoice-form-field {
   min-width: 0;
+}
+
+.invoice-form-wide {
+  grid-column: 1 / -1;
+}
+
+.order-client-picker {
+  position: relative;
+}
+
+.order-client-type > label,
+.order-client-picker > label {
+  display: block;
+  margin-bottom: 5px;
+}
+
+.order-client-results {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% - 2px);
+  right: 0;
+  left: 0;
+  display: grid;
+  gap: 2px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card-base);
+  box-shadow: var(--shadow-md);
+}
+
+.order-client-picker > .overlay-hint {
+  display: block;
+  margin-top: 6px;
+}
+
+.order-client-result {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.order-client-result:hover,
+.order-client-result:focus-visible {
+  background: var(--surface-muted);
+}
+
+.order-client-result small {
+  color: var(--muted);
 }
 
 .invoice-form-field > span + strong {
