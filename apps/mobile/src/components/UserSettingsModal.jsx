@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import * as Notifications from "expo-notifications";
 import { request } from "../api";
-import { registerForPushNotifications } from "../notifications";
+import { requestLocalNotificationPermission } from "../notifications";
 import { useThemeStyles } from "../styles";
 
 export function UserSettingsModal({ visible, apiUrl, token, user, theme, onThemeChange, onUserChange, onLogout, onClearCache, onClose, appVersion = "1.0.0" }) {
@@ -63,10 +63,10 @@ export function UserSettingsModal({ visible, apiUrl, token, user, theme, onTheme
   async function enableNotifications() {
     setNotificationStatus("Activation…");
     try {
-      const pushToken = await registerForPushNotifications(apiUrl, token);
-      setNotificationStatus(pushToken ? "Activées" : "À autoriser sur l’appareil");
-    } catch (error) {
-      setNotificationStatus(error.message || "Indisponibles");
+      const enabled = await requestLocalNotificationPermission();
+      setNotificationStatus(enabled ? "Activées" : "À autoriser sur l’appareil");
+    } catch {
+      setNotificationStatus("Indisponibles sur cet appareil");
     }
   }
 

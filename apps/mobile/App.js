@@ -6,7 +6,7 @@ import * as Notifications from "expo-notifications";
 import { LoginScreen } from "./src/screens/LoginScreen";
 import { WorkspaceScreen } from "./src/screens/WorkspaceScreen";
 import { clearStoredCache, deleteStoredValue, getStoredValue, setStoredValue } from "./src/storage";
-import { registerForPushNotifications, removePushToken } from "./src/notifications";
+import { requestLocalNotificationPermission } from "./src/notifications";
 import { styles, ThemeProvider } from "./src/styles";
 
 const API_URL = (process.env.EXPO_PUBLIC_API_URL || "").trim().replace(/\/$/, "");
@@ -25,7 +25,6 @@ function selectWorkspace(user, storedId) {
 function AppContent() {
   const [bootstrap, setBootstrap] = useState({ status: "loading", apiUrl: API_URL, theme: "light", session: null });
   const [notificationOrderId, setNotificationOrderId] = useState(null);
-  const pushToken = useRef(null);
   const bootstrapPromise = useRef(null);
 
   useEffect(() => {
@@ -53,13 +52,11 @@ function AppContent() {
 
   useEffect(() => {
     if (!bootstrap.session || !bootstrap.apiUrl) return undefined;
-    let active = true;
-    registerForPushNotifications(bootstrap.apiUrl, bootstrap.session.token).then((value) => { if (active) pushToken.current = value; }).catch(() => {});
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
       const orderId = response.notification.request.content.data?.orderId;
       if (orderId) setNotificationOrderId(String(orderId));
     });
-    return () => { active = false; subscription.remove(); };
+    return () => subscription.remove();
   }, [bootstrap.apiUrl, bootstrap.session?.token]);
 
   function saveTheme(value) {
@@ -85,8 +82,6 @@ function AppContent() {
   }
 
   function handleLogout() {
-    if (bootstrap.session) void removePushToken(bootstrap.apiUrl, bootstrap.session.token, pushToken.current).catch(() => {});
-    pushToken.current = null;
     setCurrentUserScope("");
     setCurrentWorkspaceId("");
     void deleteStoredValue(TOKEN_KEY);

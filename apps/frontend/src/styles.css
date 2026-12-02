@@ -3946,6 +3946,13 @@ tbody tr:hover {
   font-size: .78rem;
 }
 
+.order-table-operator-empty {
+  display: inline-block;
+  min-width: 140px;
+  color: var(--muted);
+  text-align: center;
+}
+
 .order-table-actions {
   display: flex;
   align-items: center;

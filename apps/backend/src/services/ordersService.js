@@ -70,7 +70,7 @@ function serializeOrder(order, { hideAmount = false } = {}) {
     events: (order.events || []).map((event) => ({
       ...event,
       createdAt: event.createdAt.toISOString(),
-      user: event.user ? { id: event.user.id, name: event.user.name, email: event.user.email } : null
+      user: event.user ? { id: event.user.id, name: event.user.name, email: event.user.email, role: event.user.role } : null
     })),
     lines: (order.lines || []).map((line) => ({ ...line, ...(hideAmount ? { unitPrice: undefined } : { unitPrice: Number(line.unitPrice) }) })),
     operator: order.operator ? { id: order.operator.id, name: order.operator.name, email: order.operator.email } : null,
@@ -277,6 +277,11 @@ async function updateOrder(prisma, id, data, user) {
     error.code = "ORDER_OPERATOR_LOCKED";
     throw error;
   }
+  if (data.operatorId !== undefined && !data.operatorId && ["processing", "blocked"].includes(existing.status)) {
+    const error = new Error("Une commande en production doit rester affectée à un opérateur.");
+    error.code = "ORDER_OPERATOR_REQUIRED";
+    throw error;
+  }
   if (isOperator && existing.operatorId !== user.id) {
     throw new Error("Cette commande ne vous est pas affectée.");
   }
@@ -290,14 +295,16 @@ async function updateOrder(prisma, id, data, user) {
     throw new Error("L’opérateur peut uniquement faire avancer sa commande ou signaler un blocage.");
   }
   const lines = Array.isArray(data.lines) ? normalizeLines(data.lines) : null;
-  const resultingStatus = requestedStatus || (data.operatorId && ["pending", "ready"].includes(existing.status) ? "assigned" : existing.status);
+  const resultingStatus = requestedStatus
+    || (data.operatorId && ["pending", "ready"].includes(existing.status) ? "assigned" : null)
+    || (!data.operatorId && existing.status === "assigned" ? "ready" : existing.status);
   const updated = await prisma.$transaction(async (tx) => {
     await tx.order.update({ where: { id }, data: {
       ...(requestedStatus !== undefined ? { status: requestedStatus } : {}),
       ...(data.managerId !== undefined ? { managerId: data.managerId || null } : {}),
       ...(data.priority !== undefined ? { priority: ["low", "normal", "high", "urgent"].includes(data.priority) ? data.priority : "normal" } : {}),
       ...(data.operatorId !== undefined ? { operatorId: data.operatorId || null } : {}),
-      ...(data.operatorId !== undefined && data.operatorId ? { status: resultingStatus } : {}),
+      ...(data.operatorId !== undefined ? { status: resultingStatus } : {}),
       ...(data.blockedReason !== undefined ? { blockedReason: data.blockedReason || null } : {}),
       ...(data.notes !== undefined ? { notes: data.notes || null } : {}),
       ...(data.issueDate !== undefined ? { issueDate: new Date(data.issueDate) } : {}),
@@ -309,7 +316,7 @@ async function updateOrder(prisma, id, data, user) {
       await tx.orderLine.createMany({ data: lines.map((line) => ({ ...line, orderId: id })) });
     }
     if (requestedStatus !== undefined || data.operatorId !== undefined || data.blockedReason !== undefined || data.priority !== undefined || data.dueDate !== undefined) {
-      const action = requestedStatus ? (requestedStatus === "blocked" ? "blocked" : requestedStatus === "processing" ? "started" : requestedStatus === "completed" ? "completed" : requestedStatus === "validated" ? "validated" : requestedStatus === "delivered" ? "delivered" : requestedStatus === "cancelled" ? "cancelled" : "status_changed") : data.operatorId !== undefined ? "assigned" : "updated";
+      const action = requestedStatus ? (requestedStatus === "blocked" ? "blocked" : requestedStatus === "processing" ? "started" : requestedStatus === "completed" ? "completed" : requestedStatus === "validated" ? "validated" : requestedStatus === "delivered" ? "delivered" : requestedStatus === "cancelled" ? "cancelled" : "status_changed") : data.operatorId !== undefined ? (data.operatorId ? "assigned" : "unassigned") : "updated";
       await tx.orderEvent.create({ data: { orderId: id, userId: user?.id || null, action, fromStatus: existing.status, toStatus: resultingStatus, note: data.blockedReason || null } });
     }
     return tx.order.findUnique({ where: { id }, include: orderInclude() });

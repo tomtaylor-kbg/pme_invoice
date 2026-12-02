@@ -143,6 +143,26 @@ test("une commande encaissée peut encore être affectée à un opérateur", asy
   assert.equal(result.operatorId, "operator-2");
 });
 
+test("désaffecter une commande la remet en attente de production", async () => {
+  const existing = orderFixture({ status: "assigned", operatorId: "operator-1" });
+  const updated = orderFixture({ status: "ready", operatorId: null, operator: null });
+  let updateData;
+  const tx = {
+    order: { update: async ({ data }) => { updateData = data; return updated; }, findUnique: async () => updated },
+    orderEvent: { create: async () => ({}) }
+  };
+  const prisma = {
+    order: { findUnique: async () => existing, findFirst: async () => existing },
+    $transaction: async (callback) => callback(tx)
+  };
+
+  const result = await updateOrder(prisma, "order-1", { operatorId: null }, { id: "manager-1", role: "order_manager" });
+
+  assert.equal(updateData.operatorId, null);
+  assert.equal(updateData.status, "ready");
+  assert.equal(result.status, "ready");
+});
+
 test("createOrder crée une commande en attente sans opérateur", async () => {
   const created = orderFixture({ status: "pending", operator: null, creator: { name: "Réception", email: "reception@example.test", role: "receptionist" } });
   let createdData;
