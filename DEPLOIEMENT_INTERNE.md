@@ -79,5 +79,5 @@ Pour que les autres postes du réseau interne accèdent à l’application, il f
   L’application sera accessible à http://<IP-LAN-DU-PC>:8080. Configure le pare-feu Windows pour n’autoriser que le sous-réseau interne. Pour un usage durable,
   place-la derrière un proxy HTTPS avec un certificat de l’entreprise. Les instructions détaillées sont dans README.md.
 
-  La configuration Compose a été validée, mais je n’ai pas démarré cette stack de production : elle nécessite les secrets et le PC Windows hôte. Les nouveaux
-  fichiers sont encore locaux et devront être commités et poussés avant que Windows puisse les récupérer.
+  La configuration Compose a été validée, mais cette stack de production n’a pas été démarrée ici : elle nécessite les secrets et le PC Windows hôte.
+  Les fichiers de déploiement doivent être présents sur la branche récupérée par le PC Windows avant le premier lancement.

@@ -293,9 +293,9 @@ Ne pas supprimer silencieusement l’historique.
 
 ## 8. Règles métier
 
-1. Une commande doit avoir un client.
-2. Une commande créée commence en `EN_ATTENTE`.
-3. Une commande `EN_ATTENTE` peut être affectée à un opérateur.
+1. Une commande peut être liée à un client CRM ou être créée pour un client ponctuel ; dans ce second cas, les coordonnées sont stockées dans l’instantané de la commande et aucun client CRM n’est créé.
+2. Une commande créée commence en `EN_ATTENTE` (`pending`) ou `PRÊTE` (`ready`) selon son contexte de paiement.
+3. Une commande `EN_ATTENTE` ou `PRÊTE` peut être affectée à un opérateur ; une commande non payée ne peut pas être libérée vers la production.
 4. L’affectation fait passer la commande à `ASSIGNEE`.
 5. Seul l’opérateur affecté peut démarrer le traitement.
 6. L’opérateur peut signaler un blocage avec un motif.
@@ -305,6 +305,8 @@ Ne pas supprimer silencieusement l’historique.
 10. Les actions importantes doivent être enregistrées dans l’audit.
 11. Ne pas donner à l’opérateur les permissions de facturation, paiement ou caisse.
 12. Ne pas supprimer physiquement une commande terminée ou livrée sans règle métier explicite.
+13. Après paiement, les données financières et client sont verrouillées ; l’affectation reste modifiable tant que la production n’a pas commencé.
+14. La désaffectation remet une commande `ASSIGNEE` à `PRÊTE`, mais est interdite pendant la production, après achèvement ou après livraison.
 
 ---
 
@@ -329,31 +331,31 @@ Ne pas casser les modules existants : clients, factures, paiements, reçus, cais
 
 Implémenter dans cet ordre :
 
-### Phase 1
+### Phase 1 — Implémentée
 - modèle de données ;
 - rôles/permissions ;
 - statuts ;
 - API CRUD minimale.
 
-### Phase 2
+### Phase 2 — Implémentée
 - page liste des commandes ;
 - création ;
 - détail ;
 - affectation à un opérateur.
 
-### Phase 3
+### Phase 3 — Implémentée
 - vue opérateur « Mes commandes » ;
 - démarrage ;
 - blocage ;
 - reprise ;
 - terminaison.
 
-### Phase 4
+### Phase 4 — Implémentée en partie
 - historique ;
 - validation/contrôle par le gestionnaire ;
 - livraison.
 
-### Phase 5
+### Phase 5 — Intégrée selon les modules existants
 - intégration avec BL/facturation si nécessaire.
 
 ---

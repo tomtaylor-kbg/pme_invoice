@@ -54,6 +54,8 @@ Depuis `apps/mobile`, `npm run build:apk` génère un APK Android de test via EA
 - `npm run docker:prod:migrate` : applique manuellement les migrations (elles sont aussi appliquées au démarrage)
 - `npm run docker:prod:seed` : initialise les paramètres manquants et l’administrateur initial si aucun utilisateur n’existe
 
+La configuration des notifications push mobiles est décrite dans [NOTIFICATIONS_PUSH.md](./NOTIFICATIONS_PUSH.md). Elle nécessite un fichier Firebase Android local et des credentials FCM/APNs gérés par EAS ; aucun secret n’est versionné.
+
 ## Docker
 
 Lancer la stack complète avec PostgreSQL, backend et frontend :
@@ -126,10 +128,12 @@ Le frontend peut aussi utiliser des variables Vite:
 - Les clients, factures, paiements et compteurs de facture sont persistés via Prisma
 - La configuration d’interface reste dans `localStorage` pour le thème et certains brouillons ; le jeton de session est conservé dans un cookie `HttpOnly`.
 
-## Routes
+## Routes principales
 
 - `/dashboard`
 - `/tools`
 - `/invoices`
 - `/clients`
 - `/users`
+
+L’API est organisée par domaines sous `/api` : authentification, Bureaux, clients, factures et paiements, pro formas, bons de livraison, commandes, caisse, besoins, utilisateurs et audit. Les routes métier nécessitent un Bureau courant validé par adhésion ; le client web et l’application mobile transmettent l’identifiant via `X-Workspace-Id`.

@@ -6,7 +6,7 @@ import * as Notifications from "expo-notifications";
 import { LoginScreen } from "./src/screens/LoginScreen";
 import { WorkspaceScreen } from "./src/screens/WorkspaceScreen";
 import { clearStoredCache, deleteStoredValue, getStoredValue, setStoredValue } from "./src/storage";
-import { requestLocalNotificationPermission } from "./src/notifications";
+import { registerForPushNotifications, removePushToken } from "./src/notifications";
 import { styles, ThemeProvider } from "./src/styles";
 
 const API_URL = (process.env.EXPO_PUBLIC_API_URL || "").trim().replace(/\/$/, "");
@@ -52,11 +52,27 @@ function AppContent() {
 
   useEffect(() => {
     if (!bootstrap.session || !bootstrap.apiUrl) return undefined;
+    let active = true;
+    let registeredPushToken = null;
+    registerForPushNotifications(bootstrap.apiUrl, bootstrap.session.token)
+      .then((pushToken) => {
+        registeredPushToken = pushToken;
+        if (!active && pushToken) void removePushToken(bootstrap.apiUrl, bootstrap.session.token, pushToken).catch(() => {});
+      })
+      .catch(() => {});
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
       const orderId = response.notification.request.content.data?.orderId;
       if (orderId) setNotificationOrderId(String(orderId));
     });
-    return () => subscription.remove();
+    Notifications.getLastNotificationResponseAsync().then((response) => {
+      const orderId = response?.notification?.request?.content?.data?.orderId;
+      if (active && orderId) setNotificationOrderId(String(orderId));
+    }).catch(() => {});
+    return () => {
+      active = false;
+      subscription.remove();
+      if (registeredPushToken) void removePushToken(bootstrap.apiUrl, bootstrap.session.token, registeredPushToken).catch(() => {});
+    };
   }, [bootstrap.apiUrl, bootstrap.session?.token]);
 
   function saveTheme(value) {

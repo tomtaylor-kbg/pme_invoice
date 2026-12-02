@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { cacheKey, formatAmount, request } from "../api";
-import { InvoiceRows, Loading, ListRow, OutstandingInvoiceRows, SectionTitle } from "../components/Common";
+import { InvoiceRows, Loading, ListRow, OutstandingInvoiceRows, SectionTitle, displayInvoiceNumber } from "../components/Common";
 import { getCachedJson, setCachedJson } from "../storage";
 
 const makeCacheKey = typeof cacheKey === "function" ? cacheKey : (path) => path;
@@ -26,13 +26,13 @@ export function DashboardScreen({ apiUrl, token, onInvoicePress, onViewInvoices 
 
   useEffect(() => { load(); }, []);
   const metrics = payload?.metrics || {};
-  const balance = Number(metrics.cashBalance?.[currency] || 0);
   const receipts = Number(metrics.dailyCollectedAmounts?.[currency] || 0);
   const expenses = (payload?.cashDisbursements || []).filter((record) => (record.currency || "USD") === currency).reduce((sum, record) => sum + Number(record.amount || 0), 0);
+  const balance = Number(metrics.dailyNetAmounts?.[currency] ?? (receipts - expenses));
   const todayInvoices = (payload?.recentInvoices || []).filter((invoice) => (invoice.currency || "USD") === currency);
-  const outstanding = (payload?.outstandingInvoices || []).filter((invoice) => (invoice.currency || "USD") === currency).map((invoice) => ({ id: invoice.id, title: invoice.number, subtitle: clientName(invoice), currency: invoice.currency, invoice }));
+  const outstanding = (payload?.outstandingInvoices || []).filter((invoice) => (invoice.currency || "USD") === currency).map((invoice) => ({ id: invoice.id, title: displayInvoiceNumber(invoice.number), subtitle: clientName(invoice), currency: invoice.currency, invoice }));
   const todaysExpenses = (payload?.cashDisbursements || []).filter((record) => (record.currency || "USD") === currency);
-  const cashSummary = useMemo(() => [["Solde", balance, styles.cashSummaryBalance], ["Recettes", receipts, styles.cashSummaryIn], ["Dépenses", expenses, styles.cashSummaryOut]], [balance, receipts, expenses, styles.cashSummaryBalance, styles.cashSummaryIn, styles.cashSummaryOut]);
+  const cashSummary = useMemo(() => [["Net du jour", balance, styles.cashSummaryBalance], ["Recettes", receipts, styles.cashSummaryIn], ["Dépenses", expenses, styles.cashSummaryOut]], [balance, receipts, expenses, styles.cashSummaryBalance, styles.cashSummaryIn, styles.cashSummaryOut]);
 
   if (loading) return <Loading />;
 

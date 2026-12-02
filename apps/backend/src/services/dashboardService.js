@@ -49,7 +49,7 @@ async function getDashboardData(prisma, user, workspaceId) {
   });
 
   return {
-    metrics: { users, clients, invoices, payments, paidInvoices, overdueInvoices, turnover: Number(totalAmount._sum.total || 0), collectedAmount: Number(collectedAmount._sum.amount || 0), dailyCollectedAmounts, cashBalance, orderStatuses: orderStatusGroups.reduce((result, item) => ({ ...result, [item.status]: item._count._all }), {}) },
+    metrics: { users, clients, invoices, payments, paidInvoices, overdueInvoices, turnover: Number(totalAmount._sum.total || 0), collectedAmount: Number(collectedAmount._sum.amount || 0), dailyCollectedAmounts, dailyNetAmounts: dailyCash.netTotals || {}, cashBalance, orderStatuses: orderStatusGroups.reduce((result, item) => ({ ...result, [item.status]: item._count._all }), {}) },
     recentInvoices,
     outstandingInvoices,
     cashDisbursements: cashDisbursements.map(serializeCashDisbursement),

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import * as Notifications from "expo-notifications";
 import { request } from "../api";
-import { requestLocalNotificationPermission } from "../notifications";
+import { registerForPushNotifications, requestLocalNotificationPermission } from "../notifications";
 import { useThemeStyles } from "../styles";
 
 export function UserSettingsModal({ visible, apiUrl, token, user, theme, onThemeChange, onUserChange, onLogout, onClearCache, onClose, appVersion = "1.0.0" }) {
@@ -42,7 +42,7 @@ export function UserSettingsModal({ visible, apiUrl, token, user, theme, onTheme
     }
   }
 
-  function confirmLogout() { Alert.alert("Se déconnecter ?", "Votre session mobile sera fermée sur cet appareil.", [{ text: "Garder la session", style: "cancel" }, { text: "Se déconnecter", style: "destructive", onPress: onLogout }]); }
+  function confirmLogout() { Alert.alert("Déconnexion ?", "Voulez-vous fermer votre session sur cet appareil ?", [{ text: "Non", style: "cancel" }, { text: "Oui", style: "destructive", onPress: onLogout }]); }
 
   async function synchronize() {
     setStatus("Synchronisation en cours…");
@@ -64,7 +64,9 @@ export function UserSettingsModal({ visible, apiUrl, token, user, theme, onTheme
     setNotificationStatus("Activation…");
     try {
       const enabled = await requestLocalNotificationPermission();
-      setNotificationStatus(enabled ? "Activées" : "À autoriser sur l’appareil");
+      if (!enabled) return setNotificationStatus("À autoriser sur l’appareil");
+      const pushToken = await registerForPushNotifications(apiUrl, token);
+      setNotificationStatus(pushToken ? "Activées" : "Locales activées");
     } catch {
       setNotificationStatus("Indisponibles sur cet appareil");
     }
