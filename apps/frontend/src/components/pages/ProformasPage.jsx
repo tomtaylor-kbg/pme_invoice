@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { OverlayActionButton, OverlayDialog, OverlayPreviewIcon, OverlaySaveIcon, PaginationControls, Table, TableAction } from "../ui";
 import { buildInvoicePrintHtml } from "../../utils/print/invoicePrintA4";
 import { buildProformasCsv, createInvoiceLineDraft, downloadTextFile, formatDate, localDateStamp, money } from "../../utils/formatters";
+import { ClientSearchField } from "../ClientSearchField";
 
 function today() { return new Date().toISOString().slice(0, 10); }
 function newForm(settings) {
@@ -39,7 +40,7 @@ export function ProformasPage() {
   function openCreate() {
     setSelected(null);
     setEditorOpen(true);
-    setForm({ ...newForm(workspaceSettings), clientId: clients[0]?.id || "" });
+    setForm(newForm(workspaceSettings));
     setError("");
   }
 
@@ -145,7 +146,7 @@ export function ProformasPage() {
           <label className="invoice-form-field">Nom du client<input required maxLength="160" value={form.manualClientName} onChange={(event) => setForm({ ...form, manualClientName: event.target.value })} /></label>
           <label className="invoice-form-field">Entreprise (facultatif)<input maxLength="160" value={form.manualClientCompany} onChange={(event) => setForm({ ...form, manualClientCompany: event.target.value })} /></label>
           <label className="invoice-form-field">E-mail (facultatif)<input type="email" maxLength="200" value={form.manualClientEmail} onChange={(event) => setForm({ ...form, manualClientEmail: event.target.value })} /></label>
-        </> : <label className="invoice-form-field">Client<select required value={form.clientId} onChange={(event) => setForm({ ...form, clientId: event.target.value })}><option value="">Choisir un client</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.company || [client.firstName, client.lastName].filter(Boolean).join(" ")}</option>)}</select></label>}
+        </> : <ClientSearchField token={token} value={form.clientId} clients={clients} onChange={(clientId) => setForm((current) => ({ ...current, clientId }))} />}
         {selected && <label className="invoice-form-field">Statut<select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}><option value="draft">Brouillon</option><option value="sent">Envoyée</option><option value="accepted">Acceptée</option><option value="rejected">Refusée</option></select></label>}
         <label className="invoice-form-field">Date<input type="date" required value={form.issueDate} onChange={(event) => setForm({ ...form, issueDate: event.target.value })} /></label>
         <label className="invoice-form-field">Valide jusqu’au<input type="date" required value={form.validUntil} onChange={(event) => setForm({ ...form, validUntil: event.target.value })} /></label>

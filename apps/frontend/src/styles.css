@@ -6603,6 +6603,16 @@ tbody tr:hover {
   min-width: 0;
 }
 
+.invoice-form-grid > .invoice-form-field {
+  align-self: start;
+}
+
+.invoice-form-grid > .invoice-form-field > input,
+.invoice-form-grid > .invoice-form-field > select {
+  align-self: start;
+  height: 40px;
+}
+
 .invoice-form-wide {
   grid-column: 1 / -1;
 }
