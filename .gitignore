@@ -15,3 +15,6 @@ apps/mobile/.expo
 apps/mobile/google-services.json
 apps/mobile/google-service.json
 apps/mobile/googleServiceFile.json
+apps/mobile/*-firebase-adminsdk-*.json
+apps/mobile/ozotoo-invoice-*.json
+apps/mobile/credentials/

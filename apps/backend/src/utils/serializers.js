@@ -102,6 +102,13 @@ function serializeInvoiceList(invoice) {
     updatedAt: toIso(invoice.updatedAt),
     amountPaid,
     balanceDue: Math.max(0, total - amountPaid),
+    payments: payments.map((payment) => ({
+      id: payment.id,
+      amount: Number(payment.amount || 0),
+      method: payment.method,
+      paidAt: toIso(payment.paidAt),
+      createdAt: toIso(payment.createdAt)
+    })),
     client: invoice.client ? {
       id: invoice.client.id,
       firstName: invoice.client.firstName,

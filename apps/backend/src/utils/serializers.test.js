@@ -27,13 +27,13 @@ function invoiceFixture() {
   };
 }
 
-test("serializeInvoiceList retourne un DTO compact sans lignes ni détails de paiement", () => {
+test("serializeInvoiceList retourne un DTO compact avec le résumé des paiements", () => {
   const result = serializeInvoiceList(invoiceFixture());
 
   assert.equal(result.amountPaid, 20);
   assert.equal(result.balanceDue, 100);
   assert.equal("lines" in result, false);
-  assert.equal("payments" in result, false);
+  assert.deepEqual(result.payments, [{ id: "payment-1", amount: 20, method: "cash", paidAt: "2026-10-27T10:00:00.000Z", createdAt: "2026-10-27T10:00:00.000Z" }]);
   assert.deepEqual(result.client, { id: "client-1", firstName: "Ada", lastName: "Lovelace", displayName: "Ada Lovelace", company: null, clientType: "individual" });
 });
 

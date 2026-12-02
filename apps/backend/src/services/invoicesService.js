@@ -108,7 +108,7 @@ function invoiceListSelect(prisma, includePayments = true) {
     updatedAt: true,
     client: { select: { id: true, firstName: true, lastName: true, company: true, clientType: true } },
     creator: { select: { id: true, name: true, email: true, role: true } },
-    ...(includePayments && hasPaymentModel(prisma) ? { payments: { select: { amount: true } } } : {}),
+    ...(includePayments && hasPaymentModel(prisma) ? { payments: { select: { id: true, amount: true, method: true, paidAt: true, createdAt: true } } } : {}),
     deliveryNote: { select: { id: true, number: true, status: true } },
     deliveryLinks: { select: { deliveryNote: { select: { id: true, number: true, status: true } } } }
   };
