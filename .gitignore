@@ -18,3 +18,16 @@ apps/mobile/googleServiceFile.json
 apps/mobile/*-firebase-adminsdk-*.json
 apps/mobile/ozotoo-invoice-*.json
 apps/mobile/credentials/
+
+# Notes de suivi locales du projet
+/DECISIONS_PARCOURS_COMMANDES.md
+/ETAT_PROJET.md
+/MODULE_COMMANDES_IMPRIMERIE.md
+/PLAN_MULTI_ESPACE.md
+/REPORT.md
+
+# Fichiers locaux de développement et sauvegardes
+.idea/
+apps/mobile/.idea/
+apps/backend/.neon
+apps/backend/backup.dump
