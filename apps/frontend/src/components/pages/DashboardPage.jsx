@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useWorkspace } from "../WorkspaceProvider";
 import { DataLoadingState, OverlayActionButton, OverlayDialog, OverlaySaveIcon, SectionHeader, Table } from "../ui";
 import { buildMonthlyRevenueSeries, formatDate, money } from "../../utils/formatters";
-import { getActiveCashSession, getDailyCashReport, getOrders, openCashSession, transitionOrder } from "../../api";
+import { getActiveCashSession, getCashSessions, getDailyCashReport, getOrders, openCashSession, transitionOrder } from "../../api";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 function clientName(invoice) {
@@ -99,7 +99,7 @@ export function DashboardPage() {
   const navigate = useNavigate();
   const { token, data, refresh, beginCreateInvoiceWithPreset, workspaceSettings, user, isHydrating, notifySuccess, notifyError } = useWorkspace();
   const canManageCash = ["admin", "director", "cashier"].includes(user?.role);
-  const canBePromptedToOpenCash = ["admin", "director"].includes(user?.role);
+  const canBePromptedToOpenCash = user?.role === "cashier";
   const invoices = data.invoices || [];
   const currencies = [...new Set([workspaceSettings.defaultCurrency, "USD", "CDF", ...invoices.map((invoice) => invoice.currency)].filter(Boolean))];
   const [currency, setCurrency] = useState(workspaceSettings.defaultCurrency || currencies[0] || "USD");
@@ -128,17 +128,7 @@ export function DashboardPage() {
   const overdueInvoices = openInvoices.filter((invoice) => invoice.status === "overdue");
   const currentInvoices = openInvoices.filter((invoice) => invoice.status !== "overdue");
   const receivable = currentInvoices.reduce((sum, invoice) => sum + Number(invoice.balanceDue ?? invoice.total ?? 0), 0);
-  const overdueBalance = overdueInvoices.reduce((sum, invoice) => sum + Number(invoice.balanceDue ?? invoice.total ?? 0), 0);
-  const finalizedInvoices = matchingInvoices.filter((invoice) => invoice.status !== "draft");
-  const billedAmount = finalizedInvoices.reduce((sum, invoice) => sum + Number(invoice.total || 0), 0);
-  const receivedAmount = finalizedInvoices.reduce((sum, invoice) => {
-    const total = Number(invoice.total || 0);
-    const balance = Number(invoice.balanceDue ?? total);
-    return sum + Math.min(total, Math.max(0, Number(invoice.amountPaid ?? total - balance)));
-  }, 0);
-  const unpaidAmount = Math.max(0, billedAmount - receivedAmount);
-  const overdueAmount = Math.min(unpaidAmount, overdueBalance);
-  const currentOutstandingAmount = Math.max(0, unpaidAmount - overdueAmount);
+  const unpaidAmount = openInvoices.reduce((sum, invoice) => sum + Number(invoice.balanceDue ?? invoice.total ?? 0), 0);
   const dailyReceivedAmount = Number(data.metrics?.dailyCollectedAmounts?.[currency] || 0);
   const dailyNetAmount = dailyReceivedAmount - disbursedAmount;
   const otherDailyReceivedAmount = Number(data.metrics?.dailyCollectedAmounts?.[otherCurrency] || 0);
@@ -185,8 +175,10 @@ export function DashboardPage() {
   useEffect(() => {
     if (!canBePromptedToOpenCash || !user?.id || isHydrating) return undefined;
     let cancelled = false;
-    getActiveCashSession(token).then((activeSession) => {
-      if (!cancelled && !activeSession) setCashPromptOpen(true);
+    Promise.all([getActiveCashSession(token), getCashSessions(token)]).then(([activeSession, sessions]) => {
+      const today = new Date().toISOString().slice(0, 10);
+      const closedToday = (sessions || []).some((session) => session.status === "closed" && session.businessDate === today);
+      if (!cancelled && !activeSession && !closedToday) setCashPromptOpen(true);
     }).catch(() => {});
     return () => { cancelled = true; };
   }, [canBePromptedToOpenCash, user?.id, isHydrating, token]);
@@ -199,6 +191,7 @@ export function DashboardPage() {
       await openCashSession(token, { openingBalance: cashOpening, currency: cashCurrency });
       setCashOpeningOpen(false);
       setCashOpening("");
+      await loadCashierData();
     } finally {
       setCashSaving(false);
     }
@@ -237,7 +230,7 @@ export function DashboardPage() {
             <span>Factures ouvertes</span><strong className="financial-outstanding">{openInvoices.length}</strong><small>À suivre</small>
           </button>
           <button type="button" className="activity-priority overdue" onClick={() => navigate("/invoices?status=unpaid")}>
-            <span>Factures impayées</span><strong className={unpaidAmount ? "financial-overdue" : ""}>{money(unpaidAmount, currency)}</strong><small>{openInvoices.length ? `${openInvoices.length} facture${openInvoices.length > 1 ? "s" : ""} en retard` : "Aucun retard"}</small>
+            <span>Factures impayées</span><strong className={unpaidAmount ? "financial-overdue" : ""}>{money(unpaidAmount, currency)}</strong><small>{openInvoices.length ? `${openInvoices.length} facture${openInvoices.length > 1 ? "s" : ""} impayée${openInvoices.length > 1 ? "s" : ""} ou partiellement payée${openInvoices.length > 1 ? "s" : ""}` : "Aucun impayé"}</small>
           </button>
           {canManageCash && <button type="button" className="activity-priority" onClick={() => navigate("/cash")}>
             <span>Sorties / décaissements</span><strong>{money(disbursedAmount, currency)}</strong><small>{matchingDisbursements.length} sortie{matchingDisbursements.length > 1 ? "s" : ""} en {currency}</small>
