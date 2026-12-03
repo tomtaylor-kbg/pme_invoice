@@ -43,6 +43,21 @@ async function validateCashDeposit(prisma, id, userId, workspaceId) {
         error.code = "CASH_INSUFFICIENT_FUNDS";
         throw error;
       }
+      if (Math.abs(available - Number(amount)) > 0.005) {
+        const error = new Error(`Le versement doit reprendre tout le solde ${currency} de la caisse (${available.toFixed(2)} ${currency}) afin de la remettre à zéro.`);
+        error.code = "CASH_DEPOSIT_MUST_CLEAR_BALANCE";
+        throw error;
+      }
+    }
+    for (const [currency, availableValue] of Object.entries(balances)) {
+      const available = Number(availableValue || 0);
+      if (available <= 0.005) continue;
+      const requested = Number(amounts.find((item) => item.currency === currency)?.amount || 0);
+      if (Math.abs(available - requested) > 0.005) {
+        const error = new Error(`Le versement doit reprendre tout le solde ${currency} de la caisse (${available.toFixed(2)} ${currency}) afin de la remettre à zéro.`);
+        error.code = "CASH_DEPOSIT_MUST_CLEAR_BALANCE";
+        throw error;
+      }
     }
     for (const { currency, amount } of amounts) {
       await tx.cashRegisterMovement.create({ data: { workspaceId, sessionId: session.id, userId, type: "out", amount, currency, cashDepositId: deposit.id, description: `Versement ${deposit.number} · ${deposit.destination} · ${deposit.reason}` } });

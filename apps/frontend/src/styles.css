@@ -4620,9 +4620,9 @@ tbody tr:hover {
 .cash-report-summary-head,
 .cash-report-summary-row {
   display: grid;
-  grid-template-columns: 1fr 1.2fr 1.2fr 1.35fr;
+  grid-template-columns: .8fr 1.2fr 1.3fr 1.35fr;
   gap: 16px;
-  min-width: 560px;
+  min-width: 720px;
   align-items: center;
   padding: 12px 14px;
 }
@@ -4650,6 +4650,11 @@ tbody tr:hover {
 .cash-report-summary-row>span,
 .cash-report-summary-row>strong:not(:first-child) {
   text-align: right;
+}
+
+.cash-report-summary.has-deposit-column .cash-report-summary-head,
+.cash-report-summary.has-deposit-column .cash-report-summary-row {
+  grid-template-columns: .8fr 1.15fr 1.25fr 1.25fr 1.35fr;
 }
 
 .cash-report-balance {
@@ -4682,13 +4687,13 @@ tbody tr:hover {
 }
 
 .report-operation-row.report-operation-month {
-  grid-template-columns: .3fr .9fr 1.15fr minmax(240px, 2.5fr) 1.25fr;
-  min-width: 900px;
+  grid-template-columns: .3fr .9fr 1.15fr 1fr minmax(220px, 2.3fr) 1.25fr;
+  min-width: 1020px;
 }
 
 .report-operation-row.report-operation-day {
-  grid-template-columns: .35fr 1.1fr minmax(240px, 2.6fr) 1.2fr;
-  min-width: 700px;
+  grid-template-columns: .35fr 1.1fr 1fr minmax(220px, 2.4fr) 1.2fr;
+  min-width: 820px;
 }
 
 .report-operation-row> :last-child {

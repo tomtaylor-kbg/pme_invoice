@@ -1,8 +1,10 @@
 import { escapeHtml, formatISODate, formatMoney } from "../formatters";
 import { formatWorkspaceAddress, formatWorkspaceBankInfo, formatWorkspaceContact, formatWorkspaceLegalInfo } from "./invoicePrintShared";
 
-function totalOut(report, currency) {
-  return Number(report?.outTotals?.[currency] || 0) + Number(report?.depositTotals?.[currency] || 0);
+function operationType(operation) {
+  if (operation.type === "in") return "Encaissement";
+  if (operation.cashDepositId || operation.cashDisbursement?.kind === "external_deposit") return "Versement";
+  return "Décaissement";
 }
 
 export function buildCashDailyReportPrintHtml({ report, settings = {} }) {
@@ -11,21 +13,22 @@ export function buildCashDailyReportPrintHtml({ report, settings = {} }) {
   const contact = formatWorkspaceContact(settings);
   const legal = formatWorkspaceLegalInfo(settings);
   const bank = formatWorkspaceBankInfo(settings);
-  const period = report?.period === "month";
+  const isMonthly = report?.period === "month" || /^\d{4}-\d{2}$/.test(String(report?.period || ""));
   const sessions = report?.sessions || [];
   const inTotals = report?.inTotals || {};
   const outTotals = report?.outTotals || {};
   const depositTotals = report?.depositTotals || {};
+  const hasDeposits = Object.values(depositTotals).some((amount) => Number(amount || 0) > 0);
   const netTotals = report?.netTotals || {};
   const balances = report?.totals || {};
   const currencies = [...new Set([...Object.keys(inTotals), ...Object.keys(outTotals), ...Object.keys(depositTotals), ...Object.keys(netTotals), ...Object.keys(balances)])];
   const operations = sessions
     .flatMap((session) => (session.movements || []).map((movement) => ({ ...movement, operator: session.operator?.name || session.operator?.email || "—" })))
     .sort((first, second) => new Date(first.createdAt) - new Date(second.createdAt));
-  const summary = currencies.map((currency) => `<tr><th>${escapeHtml(currency)}</th><td class="in">+ ${escapeHtml(formatMoney(inTotals[currency] || 0, currency))}</td><td class="out">− ${escapeHtml(formatMoney(totalOut(report, currency), currency))}</td><td class="balance">${escapeHtml(formatMoney(period ? balances[currency] || 0 : netTotals[currency] || 0, currency))}</td></tr>`).join("");
-  const rows = operations.map((movement, index) => `<tr><td>${index + 1}</td>${period ? `<td>${escapeHtml(formatISODate(movement.createdAt))}</td>` : ""}<td>${escapeHtml(movement.operator)}</td><td>${escapeHtml(movement.description || "—")}</td><td class="amount ${movement.type === "in" ? "in" : "out"}">${movement.type === "in" ? "+" : "−"} ${escapeHtml(formatMoney(movement.amount, movement.currency))}</td></tr>`).join("");
-  const reportTitle = period ? "Rapport mensuel de caisse" : "Rapport journalier de caisse";
-  const reportDate = period ? `Mois de ${formatISODate(report?.date).replace(/^1 /, "")}` : formatISODate(report?.date);
+  const summary = currencies.map((currency) => `<tr><th>${escapeHtml(currency)}</th><td class="in">+ ${escapeHtml(formatMoney(inTotals[currency] || 0, currency))}</td><td class="out">− ${escapeHtml(formatMoney(outTotals[currency] || 0, currency))}</td>${hasDeposits ? `<td class="out">− ${escapeHtml(formatMoney(depositTotals[currency] || 0, currency))}</td>` : ""}<td class="balance">${escapeHtml(formatMoney(isMonthly ? netTotals[currency] || 0 : balances[currency] || 0, currency))}</td></tr>`).join("");
+  const rows = operations.map((movement, index) => `<tr><td>${index + 1}</td>${isMonthly ? `<td>${escapeHtml(formatISODate(movement.createdAt))}</td>` : ""}<td>${escapeHtml(movement.operator)}</td><td>${escapeHtml(operationType(movement))}</td><td>${escapeHtml(movement.description || "—")}</td><td class="amount ${movement.type === "in" ? "in" : "out"}">${movement.type === "in" ? "+" : "−"} ${escapeHtml(formatMoney(movement.amount, movement.currency))}</td></tr>`).join("");
+  const reportTitle = isMonthly ? "Rapport mensuel de caisse" : "Rapport journalier de caisse";
+  const reportDate = isMonthly ? `Mois de ${formatISODate(report?.date).replace(/^1 /, "")}` : formatISODate(report?.date);
 
   return `<!doctype html>
 <html lang="fr">
@@ -37,7 +40,7 @@ export function buildCashDailyReportPrintHtml({ report, settings = {} }) {
       * { box-sizing: border-box; }
       html, body { margin: 0; padding: 0; background: #fff; color: #0f172a; }
       body { font: 10px Inter, Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      .page { width: 100%; margin: 0; padding: 0; }
+      .page { width: 100%; min-height: 273mm; margin: 0; padding: 0; display: flex; flex-direction: column; }
       .top { display: grid; justify-items: center; gap: 4px; margin-bottom: 12px; padding: 0 0 10px; border-bottom: 2px solid #0f172a; text-align: center; }
       .logo { max-width: 130px; max-height: 55px; object-fit: contain; }
       .company { font-size: 18px; font-weight: 750; line-height: 1.15; }
@@ -57,14 +60,14 @@ export function buildCashDailyReportPrintHtml({ report, settings = {} }) {
       .summary-table .out, .amount.out { color: #b91c1c; }
       .summary-table .balance { font-size: 12px; font-weight: 800; }
       .operations { font-size: 9.5px; }
-      .operations td:nth-child(4) { overflow-wrap: anywhere; }
+      .operations td:nth-last-child(2) { overflow-wrap: anywhere; }
       .empty { padding: 20px; color: #64748b; text-align: center; }
-      .closing { margin-top: 16px; break-inside: avoid; page-break-inside: avoid; }
+      .closing { flex: 1; display: flex; flex-direction: column; margin-top: 16px; break-inside: avoid; page-break-inside: avoid; }
       .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 0; break-inside: avoid; page-break-inside: avoid; }
       .signature { text-align: center; }
       .signature .seal { height: 13mm; margin-bottom: 4px; border-bottom: 1px dashed #94a3b8; color: #94a3b8; font-size: 9px; }
       .signature strong { display: block; }
-      .footer { margin-top: 12px; padding-top: 8px; border-top: 1px solid #cbd5e1; color: #475569; line-height: 1.4; text-align: center; }
+      .footer { margin-top: auto; padding-top: 8px; border-top: 1px solid #cbd5e1; color: #475569; line-height: 1.4; text-align: center; }
       .footer span { display: block; }
       .small { margin-top: 2px; font-size: 9px; }
       @media print { .page { border: 0; } }
@@ -81,10 +84,10 @@ export function buildCashDailyReportPrintHtml({ report, settings = {} }) {
       </header>
       <section class="title"><h1>${escapeHtml(reportTitle)}</h1><p>${escapeHtml(reportDate)}</p></section>
       <table class="summary-table">
-        <thead><tr><th>Devise</th><th>Entrées</th><th>Sorties</th><th>Solde</th></tr></thead>
+        <thead><tr><th>Devise</th><th>Entrées</th><th>Décaissements</th>${hasDeposits ? "<th>Versements</th>" : ""}<th>Solde</th></tr></thead>
         <tbody>${summary || `<tr><td colspan="4" class="empty">Aucune opération pour cette période.</td></tr>`}</tbody>
       </table>
-      ${rows ? `<table class="operations"><thead><tr><th>#</th>${period ? "<th>Date</th>" : ""}<th>Opérateur</th><th>Description</th><th>Montant</th></tr></thead><tbody>${rows}</tbody></table>` : `<div class="empty">Aucune opération enregistrée pour cette période.</div>`}
+      ${rows ? `<table class="operations"><thead><tr><th>#</th>${isMonthly ? "<th>Date</th>" : ""}<th>Opérateur</th><th>Type</th><th>Description</th><th>Montant</th></tr></thead><tbody>${rows}</tbody></table>` : `<div class="empty">Aucune opération enregistrée pour cette période.</div>`}
       <div class="closing">
         <section class="signatures"><div class="signature"><div class="seal">Signature et sceau</div><strong>Caissier·ère</strong></div><div class="signature"><div class="seal">Signature et sceau</div><strong>Directeur</strong></div></section>
         <footer class="footer"><span>${escapeHtml(companyName)}</span>${legal ? `<span class="small">${escapeHtml(legal)}</span>` : ""}${bank ? `<span class="small">${escapeHtml(bank)}</span>` : ""}</footer>
