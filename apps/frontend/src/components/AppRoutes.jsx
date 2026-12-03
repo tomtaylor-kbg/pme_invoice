@@ -7,7 +7,6 @@ import { ToolsPage } from "./pages/ToolsPage";
 import { ClientsPage } from "./pages/ClientsPage";
 import { UsersPage } from "./pages/UsersPage";
 import { InvoicesPage } from "./pages/InvoicesPage";
-import { CashDisbursementsPage } from "./pages/CashDisbursementsPage";
 import { AuditLogPage } from "./pages/AuditLogPage";
 import { ProformasPage } from "./pages/ProformasPage";
 import { DeliveryNotesPage } from "./pages/DeliveryNotesPage";
@@ -104,7 +103,7 @@ export function AppRoutes() {
           <Route path="/orders" element={<OrdersPage />} />
           <Route path="/cash-register" element={<RequireRoles allowedRoles={["admin", "director", "accountant", "cashier"]}><CashRegisterPage /></RequireRoles>} />
           <Route path="/cash-reports" element={<RequireRoles allowedRoles={["admin", "director", "accountant", "cashier"]}><CashReportsPage /></RequireRoles>} />
-          <Route path="/cash" element={<RequireRoles allowedRoles={["admin", "director", "cashier"]}><CashDisbursementsPage /></RequireRoles>} />
+          <Route path="/cash" element={<RequireRoles allowedRoles={["admin", "director", "cashier"]}><Navigate to="/need-requests" replace /></RequireRoles>} />
           <Route path="/cash-deposits" element={<RequireRoles allowedRoles={["admin", "director", "cashier"]}><CashDepositsPage /></RequireRoles>} />
           <Route path="/need-requests" element={<RequireRoles allowedRoles={["admin", "director", "cashier"]}><NeedRequestsPage /></RequireRoles>} />
           </Route>

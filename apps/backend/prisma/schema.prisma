@@ -674,6 +674,7 @@ model NeedRequest {
   number         String
   userId         String?
   department     String
+  category       String             @default("achats")
   purpose        String
   priority       String             @default("normal")
   status         String             @default("draft")

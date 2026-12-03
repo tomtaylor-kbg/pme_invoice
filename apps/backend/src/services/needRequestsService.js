@@ -35,10 +35,11 @@ function serialize(record) {
 
 const include = { lines: true, creator: true, cashDisbursement: true };
 
-async function listNeedRequests(prisma, workspaceId, pagination = null) {
-  const records = await prisma.needRequest.findMany({ where: { workspaceId }, include, orderBy: [{ issueDate: "desc" }, { createdAt: "desc" }], ...(pagination ? { skip: pagination.skip, take: pagination.take } : {}) });
+async function listNeedRequests(prisma, workspaceId, pagination = null, user = null) {
+  const where = { workspaceId, ...(user?.role === "director" ? { status: { in: ["submitted", "rejected", "disbursed"] } } : {}) };
+  const records = await prisma.needRequest.findMany({ where, include, orderBy: [{ issueDate: "desc" }, { createdAt: "desc" }], ...(pagination ? { skip: pagination.skip, take: pagination.take } : {}) });
   const items = records.map(serialize);
-  return pagination ? paginateResult(items, await prisma.needRequest.count({ where: { workspaceId } }), pagination) : items;
+  return pagination ? paginateResult(items, await prisma.needRequest.count({ where }), pagination) : items;
 }
 
 async function createNeedRequest(prisma, data, userId, workspaceId) {
@@ -53,6 +54,7 @@ async function createNeedRequest(prisma, data, userId, workspaceId) {
         workspaceId,
         userId: userId || null,
         department: String(data.department).trim(),
+        category: String(data.category || "achats"),
         purpose: String(data.purpose).trim(),
         priority: ["low", "normal", "high", "urgent"].includes(data.priority) ? data.priority : "normal",
         issueDate,
@@ -70,11 +72,11 @@ async function createNeedRequest(prisma, data, userId, workspaceId) {
 async function updateNeedRequest(prisma, id, data, workspaceId) {
   const current = await prisma.needRequest.findFirst({ where: { id, workspaceId } });
   if (!current) return null;
-  if (!["draft", "submitted"].includes(current.status)) throw new Error("Seul un état de besoins avant validation peut être modifié.");
+  if (!["draft", "submitted", "rejected"].includes(current.status)) throw new Error("Seul un état de besoins avant validation peut être modifié.");
   const lines = normalizeLines(data.lines);
   const updated = await prisma.$transaction(async (tx) => {
     await tx.needRequestLine.deleteMany({ where: { needRequestId: id } });
-    return tx.needRequest.update({ where: { id }, data: { department: String(data.department).trim(), purpose: String(data.purpose).trim(), priority: ["low", "normal", "high", "urgent"].includes(data.priority) ? data.priority : "normal", issueDate: new Date(data.issueDate), currency: ["CDF", "USD"].includes(String(data.currency || "").toUpperCase()) ? String(data.currency).toUpperCase() : "USD", total: new Prisma.Decimal(totalOf(lines)), notes: String(data.notes || "").trim() || null, lines: { create: lines } }, include });
+    return tx.needRequest.update({ where: { id }, data: { department: String(data.department).trim(), category: String(data.category || "achats"), purpose: String(data.purpose).trim(), priority: ["low", "normal", "high", "urgent"].includes(data.priority) ? data.priority : "normal", issueDate: new Date(data.issueDate), currency: ["CDF", "USD"].includes(String(data.currency || "").toUpperCase()) ? String(data.currency).toUpperCase() : "USD", total: new Prisma.Decimal(totalOf(lines)), notes: String(data.notes || "").trim() || null, ...(current.status === "rejected" ? { status: "draft", rejectedReason: null, submittedAt: null, validatedAt: null } : {}), lines: { create: lines } }, include });
   });
   return serialize(updated);
 }
@@ -90,7 +92,7 @@ async function deleteNeedRequest(prisma, id, workspaceId) {
 async function submitNeedRequest(prisma, id, workspaceId) {
   const current = await prisma.needRequest.findFirst({ where: { id, workspaceId } });
   if (!current) return null;
-  if (current.status !== "draft") throw new Error("Seul un état de besoins en brouillon peut être soumis.");
+  if (!["draft", "rejected"].includes(current.status)) throw new Error("Seul un état de besoins en brouillon ou rejeté peut être soumis.");
   const updated = await prisma.needRequest.update({ where: { id }, data: { status: "submitted", submittedAt: new Date() }, include });
   return serialize(updated);
 }
@@ -99,7 +101,7 @@ async function validateNeedRequestAndDisburse(prisma, id, userId, workspaceId) {
   const result = await prisma.$transaction(async (tx) => {
     const current = await tx.needRequest.findFirst({ where: { id, workspaceId }, include: { lines: true } });
     if (!current) return null;
-    if (!["submitted", "draft"].includes(current.status)) throw new Error("Cet état de besoins a déjà été validé ou ne peut plus être traité.");
+    if (current.status !== "submitted") throw new Error("L’état de besoins doit être soumis avant validation.");
     const session = await tx.cashRegisterSession.findFirst({ where: { workspaceId, status: "open" }, orderBy: { openedAt: "desc" } });
     if (!session) {
       const error = new Error("Ouvrez une session de caisse avant de valider cet état de besoins.");
@@ -115,7 +117,7 @@ async function validateNeedRequestAndDisburse(prisma, id, userId, workspaceId) {
         userId: userId || null,
         amount: current.total,
         currency: current.currency,
-        category: "achats",
+        category: current.category,
         beneficiary: current.department,
         reason: `État de besoins ${current.number} · ${current.purpose}`,
         paidAt: new Date(),
@@ -133,7 +135,7 @@ async function validateNeedRequestAndDisburse(prisma, id, userId, workspaceId) {
 async function rejectNeedRequest(prisma, id, reason, workspaceId) {
   const current = await prisma.needRequest.findFirst({ where: { id, workspaceId } });
   if (!current) return null;
-  if (!["draft", "submitted"].includes(current.status)) throw new Error("Cet état de besoins ne peut plus être rejeté.");
+  if (current.status !== "submitted") throw new Error("Seul un état de besoins soumis peut être rejeté.");
   const updated = await prisma.needRequest.update({ where: { id }, data: { status: "rejected", rejectedReason: String(reason || "").trim() || "Rejeté" }, include });
   return serialize(updated);
 }

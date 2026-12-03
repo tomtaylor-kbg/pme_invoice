@@ -42,9 +42,7 @@ export function SectionHeader({ title, buttonLabel, onButtonClick }) {
 export function CashSubtabs() {
   const { user } = useWorkspace();
   const tabs = [
-    ["/cash", "Sorties de caisse"],
     ["/cash-deposits", "Versements"],
-    ["/need-requests", "États de besoins"],
     ["/cash-register", "Journal de caisse"],
     ["/cash-reports", "Rapports de caisse"]
   ];

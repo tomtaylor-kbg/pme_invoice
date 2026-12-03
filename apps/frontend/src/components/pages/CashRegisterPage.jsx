@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { addCashMovement, closeCashSession, createCashDisbursement, deleteCashMovement, getActiveCashSession, getCashCarryForward, getDailyCashReport, getNeedRequests, openCashSession, resetCashRegister, validateNeedRequest } from "../../api";
 import { useWorkspace } from "../WorkspaceProvider";
 import { CashSubtabs, DataLoadingState, OverlayActionButton, OverlayDialog, OverlaySaveIcon } from "../ui";
@@ -28,7 +28,6 @@ export function CashRegisterPage() {
   const [resetConfirmation, setResetConfirmation] = useState("");
   const [resetting, setResetting] = useState(false);
   const [movementFilter, setMovementFilter] = useState("all");
-  const initialSessionHandled = useRef(false);
 
   async function refresh() {
     setLoading(true);
@@ -55,11 +54,6 @@ export function CashRegisterPage() {
   }
 
   useEffect(() => { refresh(); }, [token]);
-  useEffect(() => {
-    if (session === undefined || initialSessionHandled.current) return;
-    initialSessionHandled.current = true;
-    if (session === null) setOpeningOpen(true);
-  }, [session]);
   useEffect(() => {
     if (!movementOpen || !["admin", "director", "cashier"].includes(user?.role)) return;
     getNeedRequests(token).then((result) => setNeedRequests(result.items || result || [])).catch(() => setNeedRequests([]));

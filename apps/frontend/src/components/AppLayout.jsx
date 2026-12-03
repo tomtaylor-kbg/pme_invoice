@@ -71,6 +71,13 @@ const cashNavItem = {
   icon: <path d="M4 7h16v13H4zM7 4h10M8 11h8M8 15h4" />
 };
 
+const needRequestNavItem = {
+  key: "need-requests",
+  label: "États de besoins",
+  path: "/need-requests",
+  icon: <path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5" />
+};
+
 const roleLabels = {
   admin: "Administrateur",
   director: "Directeur",
@@ -124,7 +131,7 @@ export function AppLayout() {
     return () => { active = false; };
   }, [token, user?.id, user?.role, data.invoices.length]);
   const unpaidInvoiceCount = data.invoices.filter((invoice) => invoiceSettlementStatus(invoice) === "unpaid").length;
-  const allNavKeys = new Set([...navItems, cashNavItem].map((item) => item.key));
+  const allNavKeys = new Set([...navItems, cashNavItem, needRequestNavItem].map((item) => item.key));
   const visibleKeys = ["admin", "director"].includes(displayRole)
     ? allNavKeys
     : displayRole === "receptionist"
@@ -132,7 +139,7 @@ export function AppLayout() {
       : displayRole === "accountant"
         ? new Set(["cash", "cash-reports"])
       : displayRole === "cashier"
-        ? new Set(["dashboard", "invoices", "orders", "cash", "cash-register", "cash-reports"])
+        ? new Set(["dashboard", "invoices", "orders", "cash", "cash-register", "cash-reports", "need-requests"])
       : displayRole === "order_manager"
         ? new Set(["orders", "clients", "delivery-notes"])
         : new Set(["orders"]);
@@ -141,7 +148,7 @@ export function AppLayout() {
     { label: "Espace de travail", keys: ["dashboard"] },
     { label: "Commercial", keys: ["invoices", "proformas", "orders", "delivery-notes", "clients"] },
     { label: "Suivi", keys: ["logs"] },
-    { label: "Caisse", keys: [], items: [cashNavItem] },
+    { label: "Caisse", keys: [], items: [cashNavItem, needRequestNavItem] },
     { label: "Administration", keys: ["users"] }
   ].map((group) => ({ ...group, items: group.items || visibleNavItems.filter((item) => group.keys.includes(item.key)) }))
     .filter((group) => group.items.length > 0);
@@ -190,7 +197,7 @@ export function AppLayout() {
         <nav className="nav">
           {navGroups.map((group) => <div className="nav-group" key={group.label}>
             <span className="nav-group-label">{group.label}</span>
-            {group.items.map((item) => renderNavItem(item))}
+            {group.items.map((item, index) => renderNavItem(item, group.label === "Caisse" && index > 0))}
           </div>)}
         </nav>
 
