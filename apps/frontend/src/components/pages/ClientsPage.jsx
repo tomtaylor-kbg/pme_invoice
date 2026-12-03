@@ -127,7 +127,7 @@ export function ClientsPage() {
                 <input
                   className="filter-input"
                   type="text"
-                  placeholder="Nom, société, ville, email"
+                  placeholder="Rechercher un client"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
@@ -147,7 +147,7 @@ export function ClientsPage() {
             </div>
 
             {filteredClients.length > 0 ? <div className="panel entity-list-panel"><Table className="entity-list-table clients-table" columns={["Client", "Contact", "Ville", "Statut", ""]} rows={filteredClients.map((client) => [
-              <button className="client-clickable-cell" type="button" onClick={() => openClientSheet(client)}><span className={`client-type-icon ${client.clientType}`} aria-hidden="true">{client.clientType === "company" ? "▦" : "◯"}</span><span><strong>{client.clientType === "company" ? client.company || "Entité" : `${client.firstName} ${client.lastName}`.trim() || "Client"}</strong><small>{client.clientType === "company" && (client.firstName || client.lastName) ? `Contact : ${[client.firstName, client.lastName].filter(Boolean).join(" ")}` : client.clientType === "individual" ? "Personne" : "Entité"}</small></span></button>,
+              <button className="client-clickable-cell" type="button" onClick={() => openClientSheet(client)}><span className={`client-type-icon ${client.clientType}`} aria-hidden="true">{client.clientType === "company" ? <svg viewBox="0 0 24 24"><path d="M4 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M2 21h20M8 7h2M12 7h2M8 11h2M12 11h2M8 15h2M12 15h2M18 9h2v12" /></svg> : <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>}</span><span><strong>{client.clientType === "company" ? client.company || "Entité" : `${client.firstName} ${client.lastName}`.trim() || "Client"}</strong><small>{client.clientType === "company" && (client.firstName || client.lastName) ? `Contact : ${[client.firstName, client.lastName].filter(Boolean).join(" ")}` : client.clientType === "individual" ? "Personne" : "Entité"}</small></span></button>,
               client.email || client.phone || "—",
               client.city || "—",
               client.status === "inactive" ? <span className="badge inactif">Inactif</span> : null,
