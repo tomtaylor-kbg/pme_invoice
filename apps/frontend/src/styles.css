@@ -6103,9 +6103,10 @@ tbody tr:hover {
 .order-total-row {
   display: flex;
   align-items: baseline;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: 6px;
   min-width: 0;
+  flex-wrap: wrap;
   padding-top: 2px;
 }
 
@@ -6138,11 +6139,18 @@ tbody tr:hover {
 }
 
 .order-total-row span {
+  min-width: 0;
+  flex: 1 1 88px;
   color: var(--muted);
   font-size: 0.88rem;
 }
 
 .order-total-row strong {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: right;
+  white-space: normal;
   color: var(--primary);
   font-size: 1.08rem;
 }

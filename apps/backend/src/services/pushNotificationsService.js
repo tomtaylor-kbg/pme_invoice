@@ -1,18 +1,27 @@
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 
-async function sendOrderNotification(prisma, order, operatorId, notification) {
-  if (!operatorId || typeof fetch !== "function") return;
-  const tokens = await prisma.pushToken.findMany({ where: { userId: operatorId, enabled: true }, select: { token: true } });
-  if (!tokens.length) return;
+async function sendPushNotification(prisma, userId, notification, data = {}) {
+  if (!userId || typeof fetch !== "function") return 0;
+  const tokens = await prisma.pushToken.findMany({ where: { userId, enabled: true }, select: { token: true } });
+  if (!tokens.length) return 0;
   const response = await fetch(EXPO_PUSH_URL, {
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json" },
-    body: JSON.stringify(tokens.map(({ token }) => ({ to: token, sound: "default", ...notification, data: { type: notification.type, orderId: order.id }, channelId: "orders", priority: "high" })))
+    body: JSON.stringify(tokens.map(({ token }) => ({ to: token, sound: "default", ...notification, data, channelId: "orders", priority: "high" })))
   });
   if (!response.ok) throw new Error(`Expo Push API a répondu ${response.status}.`);
   const payload = await response.json().catch(() => ({}));
   const invalidTokens = (payload.data || []).map((ticket, index) => ticket?.status === "error" && ["DeviceNotRegistered", "InvalidCredentials"].includes(ticket.details?.error) ? tokens[index]?.token : null).filter(Boolean);
   if (invalidTokens.length) await prisma.pushToken.updateMany({ where: { token: { in: invalidTokens } }, data: { enabled: false } });
+  return tokens.length;
+}
+
+async function sendOrderNotification(prisma, order, operatorId, notification) {
+  return sendPushNotification(prisma, operatorId, notification, { type: notification.type, orderId: order.id });
+}
+
+async function sendTestPushNotification(prisma, userId) {
+  return sendPushNotification(prisma, userId, { title: "Test de notification", body: "Les notifications push Ozotoo fonctionnent.", type: "test_notification" }, { type: "test_notification" });
 }
 
 async function sendOrderAssignmentNotification(prisma, order, operatorId) {
@@ -54,4 +63,4 @@ async function sendNewOrderNotification(prisma, order, excludedUserId = null) {
   })));
 }
 
-module.exports = { sendOrderAssignmentNotification, sendOrderResumeNotification, sendOrderStatusNotification, sendOrderManagerStatusNotification, sendNewOrderNotification };
+module.exports = { sendOrderAssignmentNotification, sendOrderResumeNotification, sendOrderStatusNotification, sendOrderManagerStatusNotification, sendNewOrderNotification, sendTestPushNotification };

@@ -30,7 +30,11 @@ async function ensureNotificationPermissions() {
 }
 
 export async function requestLocalNotificationPermission() {
-  return ensureNotificationPermissions();
+  try {
+    return await ensureNotificationPermissions();
+  } catch (error) {
+    throw new Error(`Étape permission : le système n’a pas pu traiter la demande de notification. ${error.message || error}`);
+  }
 }
 
 export async function notifyLocalOrderBadge(count, previousCount, title = "Nouvelles commandes", type = "order-badge", added = count - previousCount) {
@@ -51,15 +55,34 @@ export async function notifyLocalOrderBadge(count, previousCount, title = "Nouve
 
 export async function registerForPushNotifications(apiUrl, token) {
   if (Platform.OS === "web" || !Device.isDevice) return null;
-  if (!(await ensureNotificationPermissions())) return null;
+  let permissionsGranted;
+  try {
+    permissionsGranted = await ensureNotificationPermissions();
+  } catch (error) {
+    throw new Error(`Étape permission : le système n’a pas pu traiter la demande de notification. ${error.message || error}`);
+  }
+  if (!permissionsGranted) return null;
   const projectId = Constants.expoConfig?.extra?.eas?.projectId || Constants.easConfig?.projectId;
-  if (!projectId) throw new Error("Le projectId Expo est manquant.");
-  const pushToken = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
-  await request(apiUrl, "/api/push-tokens", { token, method: "POST", body: { token: pushToken, platform: Platform.OS } });
+  if (!projectId) throw new Error("Étape Expo : le projectId EAS est manquant dans la build installée.");
+  let pushToken;
+  try {
+    pushToken = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
+  } catch (error) {
+    throw new Error(`Étape Expo : impossible de générer le token push. ${error.message || error}`);
+  }
+  try {
+    await request(apiUrl, "/api/push-tokens", { token, method: "POST", body: { token: pushToken, platform: Platform.OS } });
+  } catch (error) {
+    throw new Error(`Étape API : token généré mais non enregistré sur le backend. ${error.message || error}`);
+  }
   return pushToken;
 }
 
 export async function removePushToken(apiUrl, token, pushToken) {
   if (!pushToken) return;
   await request(apiUrl, "/api/push-tokens", { token, method: "DELETE", body: { token: pushToken } });
+}
+
+export async function sendTestPushNotification(apiUrl, token) {
+  return request(apiUrl, "/api/push-tokens/test", { token, method: "POST" });
 }

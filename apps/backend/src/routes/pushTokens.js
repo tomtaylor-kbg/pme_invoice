@@ -1,4 +1,5 @@
 const express = require("express");
+const { sendTestPushNotification } = require("../services/pushNotificationsService");
 
 function createPushTokensRouter({ prisma, requireAuth }) {
   const router = express.Router();
@@ -14,6 +15,14 @@ function createPushTokensRouter({ prisma, requireAuth }) {
         create: { userId: req.user.id, token, platform: req.body?.platform ? String(req.body.platform).slice(0, 30) : null }
       });
       res.status(204).send();
+    } catch (error) { next(error); }
+  });
+
+  router.post("/test", async (req, res, next) => {
+    try {
+      const sent = await sendTestPushNotification(prisma, req.user.id);
+      if (!sent) return res.status(404).json({ message: "Aucun appareil n’est enregistré pour les notifications." });
+      res.json({ sent });
     } catch (error) { next(error); }
   });
 

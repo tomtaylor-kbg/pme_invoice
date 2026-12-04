@@ -14,9 +14,15 @@ export function cacheKey(path) {
 }
 
 export async function request(apiUrl, path, { token, method = "GET", body, mobile = false } = {}) {
-  const response = await fetch(`${apiUrl.replace(/\/$/, "")}${path}`, { method, headers: { Accept: "application/json", "Content-Type": "application/json", ...(mobile ? { "X-Client": "mobile" } : {}), ...(currentWorkspaceId ? { "X-Workspace-Id": currentWorkspaceId } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const url = `${apiUrl.replace(/\/$/, "")}${path}`;
+  let response;
+  try {
+    response = await fetch(url, { method, headers: { Accept: "application/json", "Content-Type": "application/json", ...(mobile ? { "X-Client": "mobile" } : {}), ...(currentWorkspaceId ? { "X-Workspace-Id": currentWorkspaceId } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  } catch (error) {
+    throw new Error(`Réseau : impossible de joindre ${url}. ${error.message || error}`);
+  }
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.message || "La requête n’a pas pu aboutir.");
+  if (!response.ok) throw new Error(`API ${response.status} sur ${path} : ${payload.message || "la requête a été refusée"}`);
   return payload;
 }
 export function listItems(payload) { return payload?.items || payload?.data || (Array.isArray(payload) ? payload : []); }

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import * as Notifications from "expo-notifications";
 import { request } from "../api";
-import { registerForPushNotifications, requestLocalNotificationPermission } from "../notifications";
+import { registerForPushNotifications, requestLocalNotificationPermission, sendTestPushNotification } from "../notifications";
 import { useThemeStyles } from "../styles";
 
 export function UserSettingsModal({ visible, apiUrl, token, user, theme, onThemeChange, onUserChange, onLogout, onClearCache, onClose, appVersion = "1.0.0" }) {
@@ -62,13 +62,31 @@ export function UserSettingsModal({ visible, apiUrl, token, user, theme, onTheme
 
   async function enableNotifications() {
     setNotificationStatus("Activation…");
+    setStatus("");
     try {
       const enabled = await requestLocalNotificationPermission();
-      if (!enabled) return setNotificationStatus("À autoriser sur l’appareil");
+      if (!enabled) {
+        setNotificationStatus("Permission refusée ou non accordée");
+        return setStatus("Diagnostic : l’autorisation système des notifications n’est pas accordée.");
+      }
       const pushToken = await registerForPushNotifications(apiUrl, token);
-      setNotificationStatus(pushToken ? "Activées" : "Locales activées");
-    } catch {
-      setNotificationStatus("Indisponibles sur cet appareil");
+      setNotificationStatus(pushToken ? "Activées · token enregistré" : "Locales activées uniquement");
+      if (!pushToken) setStatus("Diagnostic : aucun token distant n’a été généré. Vérifiez que l’application est installée sur un appareil physique.");
+    } catch (error) {
+      setNotificationStatus("Échec du diagnostic");
+      setStatus(error.message || "Erreur inconnue lors de l’activation des notifications.");
+    }
+  }
+
+  async function testNotifications() {
+    setNotificationStatus("Envoi du test…");
+    try {
+      await sendTestPushNotification(apiUrl, token);
+      setNotificationStatus("Test envoyé");
+      setStatus("Diagnostic : la requête a été acceptée par le backend. Vérifiez l’arrivée de la notification sur l’appareil.");
+    } catch (error) {
+      setNotificationStatus(error.message || "Test indisponible");
+      setStatus(`Diagnostic du test : ${error.message || "requête impossible"}`);
     }
   }
 
@@ -93,7 +111,7 @@ export function UserSettingsModal({ visible, apiUrl, token, user, theme, onTheme
         <View style={styles.settingsGroup}><Pressable onPress={synchronize} style={styles.settingsAction}><Text style={styles.settingsActionText}>Synchroniser maintenant</Text></Pressable><Pressable onPress={clearCache} style={styles.settingsAction}><Text style={styles.settingsActionText}>Vider le cache local</Text></Pressable></View>
 
         <Text style={styles.settingsSectionTitle}>Sécurité et notifications</Text>
-        <View style={styles.settingsGroup}><View style={styles.settingsComingSoon}><Text style={styles.settingsLabel}>Verrouillage biométrique</Text><Text style={styles.settingsHint}>Bientôt</Text></View><Pressable style={styles.settingsComingSoon} onPress={enableNotifications}><Text style={styles.settingsLabel}>Notifications</Text><Text style={styles.settingsHint}>{notificationStatus}</Text></Pressable></View>
+        <View style={styles.settingsGroup}><View style={styles.settingsComingSoon}><Text style={styles.settingsLabel}>Verrouillage biométrique</Text><Text style={styles.settingsHint}>Bientôt</Text></View><Pressable style={styles.settingsComingSoon} onPress={enableNotifications}><Text style={styles.settingsLabel}>Notifications</Text><Text style={styles.settingsHint}>{notificationStatus}</Text></Pressable><Pressable style={styles.settingsAction} onPress={testNotifications}><Text style={styles.settingsActionText}>Tester les notifications</Text></Pressable></View>
 
         <Text style={styles.settingsSectionTitle}>Support</Text>
         <Text style={styles.settingsHint}>Version {appVersion}</Text>
