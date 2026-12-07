@@ -11,6 +11,10 @@
         "buildType": "apk"
       }
     },
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal"
+    },
     "production": {
       "environment": "production",
       "channel": "production",
