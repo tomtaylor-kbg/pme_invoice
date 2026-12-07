@@ -527,8 +527,13 @@ export function WorkspaceProvider({ children }) {
   }, [token]);
 
   const actions = useMemo(() => {
-    function logout() {
-      apiLogout(token).catch(() => {});
+    async function logout() {
+      let logoutError = null;
+      try {
+        await apiLogout(token);
+      } catch (err) {
+        if (err?.status !== 401) logoutError = err;
+      }
       if (workspaceSettingsSaveTimerRef.current) {
         window.clearTimeout(workspaceSettingsSaveTimerRef.current);
         workspaceSettingsSaveTimerRef.current = null;
@@ -543,6 +548,12 @@ export function WorkspaceProvider({ children }) {
       setData({ metrics: null, recentInvoices: [], cashDisbursements: [], invoices: [], clients: [], users: [], deliveryNotes: [] });
       setForms(emptyForms());
       setEditor({ kind: null, id: null });
+      if (logoutError) {
+        notifyError(
+          "Déconnexion incomplète",
+          `Le serveur n’a pas confirmé la révocation de la session. ${normalizeError(logoutError)}`
+        );
+      }
     }
 
     function toggleTheme() {
@@ -1093,7 +1104,7 @@ export function WorkspaceProvider({ children }) {
       updateWorkspace: updateWorkspaceNow,
       deleteWorkspace: deleteWorkspaceNow
     };
-  }, [data.clients, data.invoices, data.users, data.deliveryNotes, editor, forms, loading, isHydrating, token, user, error, workspaceSettings, theme, toasts, dismissToast, resetWorkspaceSettings, workspaces, currentWorkspace]);
+  }, [data.clients, data.invoices, data.users, data.deliveryNotes, editor, forms, loading, isHydrating, token, user, error, workspaceSettings, theme, toasts, dismissToast, notifyError, resetWorkspaceSettings, workspaces, currentWorkspace]);
 
   return <WorkspaceContext.Provider value={actions}>{children}</WorkspaceContext.Provider>;
 }

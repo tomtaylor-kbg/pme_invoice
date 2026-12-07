@@ -2,7 +2,16 @@ const crypto = require("crypto");
 const { serializeUser } = require("./utils/serializers");
 const { hashPassword, isHashedPassword, verifyPassword } = require("./utils/password");
 
-const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+const SESSION_IDLE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const SESSION_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
+const SESSION_COOKIE_NAME =
+  process.env.NODE_ENV === "production" ? "__Host-session" : "session";
+
+function createSessionCookieHeader(token, maxAgeSeconds = SESSION_IDLE_TTL_MS / 1000) {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  const maxAge = Math.max(0, Math.floor(maxAgeSeconds));
+  return `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax${secure}; Max-Age=${maxAge}`;
+}
 
 function createSessionToken() {
   return crypto.randomBytes(32).toString("hex");
@@ -24,7 +33,7 @@ function resolveAuthHeader(req) {
     result[part.slice(0, separator).trim()] = decodeURIComponent(part.slice(separator + 1).trim());
     return result;
   }, {});
-  return cookies[process.env.NODE_ENV === "production" ? "__Host-session" : "session"] || "";
+  return cookies[SESSION_COOKIE_NAME] || "";
 }
 
 async function authenticateUser(prisma, username, password) {
@@ -88,7 +97,7 @@ async function loginWithCredentials(prisma, username, password) {
   }
 
   const token = createSessionToken();
-  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+  const expiresAt = new Date(Date.now() + SESSION_IDLE_TTL_MS);
   await prisma.session.create({
     data: {
       tokenHash: hashSessionToken(token),
@@ -122,7 +131,9 @@ async function resolveSession(prisma, token) {
     return null;
   }
 
-  if (session.expiresAt && Date.now() > session.expiresAt.getTime()) {
+  const now = Date.now();
+  const absoluteExpiry = session.createdAt.getTime() + SESSION_MAX_AGE_MS;
+  if (now >= session.expiresAt.getTime() || now >= absoluteExpiry) {
     await prisma.session.delete({ where: { id: session.id } }).catch(() => {});
     return null;
   }
@@ -151,6 +162,16 @@ async function resolveSession(prisma, token) {
     return null;
   }
 
+  const expiresAt = new Date(
+    Math.min(now + SESSION_IDLE_TTL_MS, absoluteExpiry)
+  );
+  if (expiresAt.getTime() > session.expiresAt.getTime() + 60_000) {
+    await prisma.session.updateMany({
+      where: { id: session.id, expiresAt: { lt: expiresAt } },
+      data: { expiresAt }
+    });
+  }
+
   return serializeUser(user);
 }
 
@@ -164,8 +185,15 @@ async function revokeSession(prisma, token) {
 
 function attachUser(prisma) {
   return async (req, res, next) => {
+    const authorization = String(req.headers.authorization || "");
+    const usesCookie =
+      !authorization.startsWith("Bearer ") &&
+      String(req.headers.cookie || "")
+        .split(";")
+        .some((part) => part.trim().startsWith(`${SESSION_COOKIE_NAME}=`));
     const token = resolveAuthHeader(req);
     if (!token) {
+      if (usesCookie) res.setHeader("Set-Cookie", createSessionCookieHeader("", 0));
       return res.status(401).json({ message: "Unauthorized" });
     }
 
@@ -180,9 +208,11 @@ function attachUser(prisma) {
       return next(error);
     }
     if (!user) {
+      if (usesCookie) res.setHeader("Set-Cookie", createSessionCookieHeader("", 0));
       return res.status(401).json({ message: "Unauthorized" });
     }
 
+    if (usesCookie) res.setHeader("Set-Cookie", createSessionCookieHeader(token));
     req.authToken = token;
     req.user = user;
     return next();
@@ -194,5 +224,6 @@ module.exports = {
   attachUser,
   resolveSession,
   createSessionToken,
-  revokeSession
+  revokeSession,
+  createSessionCookieHeader
 };

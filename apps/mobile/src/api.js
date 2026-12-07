@@ -13,17 +13,47 @@ export function cacheKey(path) {
   return `${currentWorkspaceId || "default"}:${currentUserScope || "anonymous"}:${path}`;
 }
 
-export async function request(apiUrl, path, { token, method = "GET", body, mobile = false } = {}) {
+export async function request(
+  apiUrl,
+  path,
+  { token, method = "GET", body, mobile = false } = {},
+) {
   const url = `${apiUrl.replace(/\/$/, "")}${path}`;
   let response;
   try {
-    response = await fetch(url, { method, headers: { Accept: "application/json", "Content-Type": "application/json", ...(mobile ? { "X-Client": "mobile" } : {}), ...(currentWorkspaceId ? { "X-Workspace-Id": currentWorkspaceId } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    response = await fetch(url, {
+      method,
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(mobile ? { "X-Client": "mobile" } : {}),
+        ...(currentWorkspaceId ? { "X-Workspace-Id": currentWorkspaceId } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
   } catch (error) {
-    throw new Error(`Réseau : impossible de joindre ${url}. ${error.message || error}`);
+    throw new Error(
+      `Réseau : impossible de joindre ${url}. ${error.message || error}`,
+    );
   }
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(`API ${response.status} sur ${path} : ${payload.message || "la requête a été refusée"}`);
+  if (!response.ok) {
+    const error = new Error(
+      `API ${response.status} sur ${path} : ${payload.message || "la requête a été refusée"}`,
+    );
+    error.status = response.status;
+    throw error;
+  }
   return payload;
 }
-export function listItems(payload) { return payload?.items || payload?.data || (Array.isArray(payload) ? payload : []); }
-export function formatAmount(value, currency = "USD") { return new Intl.NumberFormat("fr-FR", { style: "currency", currency }).format(Number(value || 0)); }
+export function listItems(payload) {
+  return (
+    payload?.items || payload?.data || (Array.isArray(payload) ? payload : [])
+  );
+}
+export function formatAmount(value, currency = "USD") {
+  return new Intl.NumberFormat("fr-FR", { style: "currency", currency }).format(
+    Number(value || 0),
+  );
+}

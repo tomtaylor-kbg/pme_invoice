@@ -1,6 +1,7 @@
 const express = require("express");
 const { hashPassword, verifyPassword } = require("../utils/password");
 const { serializeUser } = require("../utils/serializers");
+const { createSessionCookieHeader } = require("../auth");
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_ATTEMPTS = 5;
@@ -50,8 +51,6 @@ function clearLoginAttempts(key) {
 
 function createAuthRouter({ prisma, loginWithCredentials, requireAuth, revokeSession }) {
   const router = express.Router();
-  const sessionCookie = process.env.NODE_ENV === "production" ? "__Host-session" : "session";
-  const cookieOptions = `Path=/; HttpOnly; SameSite=Lax${process.env.NODE_ENV === "production" ? "; Secure" : ""}`;
 
   router.post("/login", async (req, res) => {
     const { username, password } = req.body || {};
@@ -66,7 +65,7 @@ function createAuthRouter({ prisma, loginWithCredentials, requireAuth, revokeSes
     const result = await loginWithCredentials(prisma, username, password);
     if (result) {
       clearLoginAttempts(loginKey);
-      res.setHeader("Set-Cookie", `${sessionCookie}=${encodeURIComponent(result.token)}; ${cookieOptions}; Max-Age=28800`);
+      res.setHeader("Set-Cookie", createSessionCookieHeader(result.token));
       prisma.auditLog.create({
         data: {
           userId: result.user.id,
@@ -121,7 +120,7 @@ function createAuthRouter({ prisma, loginWithCredentials, requireAuth, revokeSes
 
   router.post("/logout", requireAuth, async (req, res) => {
     await revokeSession(prisma, req.authToken);
-    res.setHeader("Set-Cookie", `${sessionCookie}=; ${cookieOptions}; Max-Age=0`);
+    res.setHeader("Set-Cookie", createSessionCookieHeader("", 0));
     res.status(204).send();
   });
 

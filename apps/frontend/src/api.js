@@ -16,7 +16,9 @@ async function request(path, { token, method = "GET", body } = {}) {
   const payload = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(payload.message || "La requête n’a pas pu aboutir.");
+    const error = new Error(payload.message || "La requête n’a pas pu aboutir.");
+    error.status = response.status;
+    throw error;
   }
 
   return payload;
