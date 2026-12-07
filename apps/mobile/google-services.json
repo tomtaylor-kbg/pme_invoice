@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "353032138197",
+    "project_id": "ozoto-invoice",
+    "storage_bucket": "ozoto-invoice.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:353032138197:android:c2a0b53f90b0dd41ec615c",
+        "android_client_info": {
+          "package_name": "com.facturation.mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBFrFz740oEXWCpsPgzzNKvPXDlKyEtrkk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
