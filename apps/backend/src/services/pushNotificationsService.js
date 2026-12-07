@@ -1,4 +1,44 @@
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
+const ORDER_MANAGER_ROLES = new Set(["admin", "director", "order_manager"]);
+
+async function findOrderManagerIds(prisma, workspaceId) {
+  const users = await prisma.user.findMany({
+    where: {
+      memberships: {
+        some: {
+          workspaceId,
+          status: "active",
+          workspace: { status: "active" }
+        }
+      }
+    },
+    select: {
+      id: true,
+      role: true,
+      memberships: {
+        where: { status: "active", workspace: { status: "active" } },
+        select: { workspaceId: true, role: true }
+      }
+    }
+  });
+
+  return users
+    .filter((user) => {
+      const memberships = user.memberships || [];
+      const membership = memberships.find((item) => item.workspaceId === workspaceId);
+      if (!membership) return false;
+
+      const role =
+        memberships.length === 1 &&
+        membership.role === "order_operator" &&
+        user.role &&
+        user.role !== "order_operator"
+          ? user.role
+          : membership.role;
+      return ORDER_MANAGER_ROLES.has(role);
+    })
+    .map(({ id }) => id);
+}
 
 async function sendPushNotification(prisma, userId, notification, data = {}) {
   if (!userId || typeof fetch !== "function") return 0;
@@ -41,22 +81,16 @@ async function sendOrderStatusNotification(prisma, order, userId, action, label)
 async function sendOrderManagerStatusNotification(prisma, order, action, label, fallbackUserId = null) {
   const managerIds = new Set(fallbackUserId ? [fallbackUserId] : []);
   if (order.workspaceId) {
-    const managers = await prisma.user.findMany({
-      where: { memberships: { some: { workspaceId: order.workspaceId, status: "active", role: { in: ["admin", "director", "order_manager"] } } } },
-      select: { id: true }
-    });
-    managers.forEach(({ id }) => managerIds.add(id));
+    const workspaceManagerIds = await findOrderManagerIds(prisma, order.workspaceId);
+    workspaceManagerIds.forEach((id) => managerIds.add(id));
   }
   await Promise.all([...managerIds].map((userId) => sendOrderStatusNotification(prisma, order, userId, action, label)));
 }
 
 async function sendNewOrderNotification(prisma, order, excludedUserId = null) {
   if (!order.workspaceId) return;
-  const managers = await prisma.user.findMany({
-    where: { memberships: { some: { workspaceId: order.workspaceId, status: "active", role: { in: ["admin", "director", "order_manager"] } } } },
-    select: { id: true }
-  });
-  await Promise.all(managers.filter(({ id }) => id !== excludedUserId).map(({ id }) => sendOrderNotification(prisma, order, id, {
+  const managerIds = await findOrderManagerIds(prisma, order.workspaceId);
+  await Promise.all(managerIds.filter((id) => id !== excludedUserId).map((id) => sendOrderNotification(prisma, order, id, {
     title: "Nouvelle commande",
     body: `${order.number} vient d’être créée.`,
     type: "order_created"
