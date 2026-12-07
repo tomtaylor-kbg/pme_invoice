@@ -11,13 +11,13 @@ function clientName(client) { return client?.company || [client?.firstName, clie
 function emptyForm(clients, defaultCurrency = "USD") { return { number: "", clientId: clients[0]?.id || "", currency: currencies.includes(defaultCurrency) ? defaultCurrency : "USD", issueDate: new Date().toISOString().slice(0, 10), orderReference: "", notes: "", lines: [blankLine()] }; }
 
 export function DeliveryNotesPage() {
-  const { data, loading, saveDeliveryNote, removeDeliveryNote, invoiceDeliveryNote, refreshDeliveryNotes, workspaceSettings } = useWorkspace();
+  const { data, dataRefreshVersion, loading, saveDeliveryNote, removeDeliveryNote, invoiceDeliveryNote, refreshDeliveryNotes, workspaceSettings } = useWorkspace();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
   const [form, setForm] = useState(() => emptyForm(data.clients));
   const [editingId, setEditingId] = useState(null);
-  useEffect(() => { refreshDeliveryNotes().catch(() => {}); }, []);
+  useEffect(() => { refreshDeliveryNotes().catch(() => {}); }, [dataRefreshVersion]);
   function openCreate() { setEditingId(null); setError(""); setForm(emptyForm(data.clients, workspaceSettings.defaultCurrency)); setOpen(true); }
   function openEdit(note) { setEditingId(note.id); setError(""); setForm({ number: note.number || "", clientId: note.clientId, currency: note.currency || workspaceSettings.defaultCurrency || "USD", issueDate: note.issueDate.slice(0, 10), orderReference: note.orderReference || "", notes: note.notes || "", lines: note.lines.map((line) => ({ description: line.description, orderedQuantity: String(line.orderedQuantity ?? line.quantity), quantity: String(line.quantity), unitPrice: String(line.unitPrice || 0) })) }); setOpen(true); }
   function closeEditor() { setOpen(false); setError(""); }

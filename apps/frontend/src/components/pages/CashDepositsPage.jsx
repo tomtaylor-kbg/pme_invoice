@@ -10,7 +10,7 @@ const statusLabels = { draft: "Brouillon", validated: "Validé", cancelled: "Ann
 function emptyForm() { return { amountCdf: "", amountUsd: "", destination: "banque", reason: "", reference: "", notes: "" }; }
 
 export function CashDepositsPage() {
-  const { token, user, notifySuccess, notifyError } = useWorkspace();
+  const { token, dataRefreshVersion, user, notifySuccess, notifyError } = useWorkspace();
   const [records, setRecords] = useState([]);
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -19,7 +19,7 @@ export function CashDepositsPage() {
   const [form, setForm] = useState(emptyForm);
 
   async function refresh() { setLoading(true); try { const [depositRecords, activeSession] = await Promise.all([getCashDeposits(token), getActiveCashSession(token)]); setRecords(depositRecords); setSession(activeSession); } catch (error) { notifyError("Versements indisponibles", error.message); } finally { setLoading(false); } }
-  useEffect(() => { refresh(); }, [token]);
+  useEffect(() => { refresh(); }, [token, dataRefreshVersion]);
   async function save(event) { event.preventDefault(); if (saving) return; setSaving(true); try { await createCashDeposit(token, form); setOpen(false); await refresh(); notifySuccess("Versement créé", "Il est enregistré comme brouillon."); } catch (error) { notifyError("Versement non enregistré", error.message); } finally { setSaving(false); } }
   async function action(record, type) { try { const updated = type === "validate" ? await validateCashDeposit(token, record.id) : await cancelCashDeposit(token, record.id); setRecords((current) => current.map((item) => item.id === record.id ? updated : item)); notifySuccess(type === "validate" ? "Versement validé" : "Versement annulé", updated.number); } catch (error) { notifyError("Action impossible", error.message); } }
   function setField(field, value) { setForm((current) => ({ ...current, [field]: value })); }

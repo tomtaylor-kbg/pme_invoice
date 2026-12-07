@@ -11,7 +11,7 @@ const categoryLabels = { achats: "Achats et fournitures", transport: "Transport"
 function emptyLine() { return { description: "", quantity: "1", unit: "unité", unitPrice: "" }; }
 
 export function NeedRequestsPage() {
-  const { token, user, data, workspaceSettings, notifySuccess, notifyError } = useWorkspace();
+  const { token, dataRefreshVersion, user, data, workspaceSettings, notifySuccess, notifyError } = useWorkspace();
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -23,7 +23,7 @@ export function NeedRequestsPage() {
   const [rejectReason, setRejectReason] = useState("");
 
   async function refresh() { setLoading(true); try { setRecords(await getNeedRequests(token)); } catch (error) { notifyError("États de besoins indisponibles", error.message); } finally { setLoading(false); } }
-  useEffect(() => { refresh(); }, [token]);
+  useEffect(() => { refresh(); }, [token, dataRefreshVersion]);
   const filtered = useMemo(() => records.filter((record) => (user?.role !== "director" || ["submitted", "rejected", "disbursed"].includes(record.status)) && (filter === "all" || record.status === filter)), [records, filter, user?.role]);
   const total = form.lines.reduce((sum, line) => sum + Number(line.quantity || 0) * Number(line.unitPrice || 0), 0);
   function updateLine(index, key, value) { setForm((current) => ({ ...current, lines: current.lines.map((line, lineIndex) => lineIndex === index ? { ...line, [key]: value } : line) })); }

@@ -97,7 +97,7 @@ function CashierDashboard({ orders, invoices, cashSession, dailyReport, refresh,
 
 export function DashboardPage() {
   const navigate = useNavigate();
-  const { token, data, refresh, beginCreateInvoiceWithPreset, workspaceSettings, user, isHydrating, notifySuccess, notifyError } = useWorkspace();
+  const { token, data, dataRefreshVersion, refresh, beginCreateInvoiceWithPreset, workspaceSettings, user, isHydrating, notifySuccess, notifyError } = useWorkspace();
   const canManageCash = ["admin", "director", "cashier"].includes(user?.role);
   const canBePromptedToOpenCash = user?.role === "cashier";
   const invoices = data.invoices || [];
@@ -145,7 +145,7 @@ export function DashboardPage() {
       setReceptionOrdersLoading(false);
     }
   }
-  useEffect(() => { loadReceptionOrders(); }, [token, user?.id, user?.role]);
+  useEffect(() => { loadReceptionOrders(); }, [token, user?.id, user?.role, dataRefreshVersion]);
   async function loadCashierData() {
     if (user?.role !== "cashier") return;
     setCashierOrdersLoading(true);
@@ -162,7 +162,7 @@ export function DashboardPage() {
       setCashierOrdersLoading(false);
     }
   }
-  useEffect(() => { loadCashierData(); }, [token, user?.id, user?.role]);
+  useEffect(() => { loadCashierData(); }, [token, user?.id, user?.role, dataRefreshVersion]);
   async function releaseCashierOrder(orderId) {
     try {
       await transitionOrder(token, orderId, "release");

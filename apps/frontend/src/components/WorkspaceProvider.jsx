@@ -236,6 +236,7 @@ export function WorkspaceProvider({ children }) {
   const [currentWorkspace, setCurrentWorkspace] = useState(null);
   const [loading, setLoading] = useState(false);
   const [isHydrating, setIsHydrating] = useState(false);
+  const [dataRefreshVersion, setDataRefreshVersion] = useState(0);
   const [error, setError] = useState("");
   const [toasts, setToasts] = useState([]);
   const [data, setData] = useState({
@@ -443,9 +444,11 @@ export function WorkspaceProvider({ children }) {
     };
   }, [data.invoices, editor.id, editor.kind, forms.invoice.issueDate, token, workspaceSettings.invoicePrefix]);
 
-  async function hydrate(currentToken) {
-    setIsHydrating(true);
-    setLoading(true);
+  async function hydrate(currentToken, { silent = false } = {}) {
+    if (!silent) {
+      setIsHydrating(true);
+      setLoading(true);
+    }
     setError("");
     try {
       const me = await getMe(currentToken);
@@ -493,6 +496,7 @@ export function WorkspaceProvider({ children }) {
       });
       workspaceSettingsSnapshotRef.current = serverSettings;
       setWorkspaceSettings(nextWorkspaceSettings);
+      setDataRefreshVersion((current) => current + 1);
       setForms((current) => ({
         ...current,
         invoice: {
@@ -515,8 +519,10 @@ export function WorkspaceProvider({ children }) {
       setUser(null);
       setError(normalizeError(err));
     } finally {
-      setIsHydrating(false);
-      setLoading(false);
+      if (!silent) {
+        setIsHydrating(false);
+        setLoading(false);
+      }
     }
   }
 
@@ -524,6 +530,33 @@ export function WorkspaceProvider({ children }) {
     if (token) {
       hydrate(token);
     }
+  }, [token]);
+
+  useEffect(() => {
+    if (!token || typeof window === "undefined") return undefined;
+    let cancelled = false;
+    let syncing = false;
+
+    async function synchronize() {
+      if (cancelled || syncing || document.visibilityState === "hidden") return;
+      syncing = true;
+      try {
+        await hydrate(token, { silent: true });
+      } finally {
+        syncing = false;
+      }
+    }
+
+    const timer = window.setInterval(synchronize, 15000);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") void synchronize();
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
   }, [token]);
 
   const actions = useMemo(() => {
@@ -1052,6 +1085,7 @@ export function WorkspaceProvider({ children }) {
     return {
       token,
       user,
+      dataRefreshVersion,
       workspaces,
       currentWorkspace,
       loading,

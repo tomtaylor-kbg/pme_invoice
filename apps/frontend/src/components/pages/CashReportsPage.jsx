@@ -12,7 +12,7 @@ function reportOperations(report) { return (report?.sessions || []).flatMap((ses
 function operationType(operation) { if (operation.type === "in") return "Encaissement"; if (operation.cashDepositId || operation.cashDisbursement?.kind === "external_deposit") return "Versement"; return "Décaissement"; }
 
 export function CashReportsPage() {
-  const { token, workspaceSettings, notifyError } = useWorkspace();
+  const { token, dataRefreshVersion, workspaceSettings, notifyError } = useWorkspace();
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [month, setMonth] = useState(currentMonth());
   const [daily, setDaily] = useState(null);
@@ -30,7 +30,7 @@ export function CashReportsPage() {
       .catch((error) => { if (active) notifyError("Rapports indisponibles", error.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [token, date, month, refreshKey]);
+  }, [token, date, month, refreshKey, dataRefreshVersion]);
 
   function print(report, period) {
     const printWindow = window.open("", "_blank");

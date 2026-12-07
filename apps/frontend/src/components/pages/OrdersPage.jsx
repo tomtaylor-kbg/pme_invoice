@@ -80,7 +80,7 @@ function PaymentDialog({ order, form, setForm, saving, onClose, onSubmit }) {
 }
 
 export function OrdersPage() {
-  const { token, data, user, workspaceSettings, currentWorkspace, notifySuccess, notifyError, refresh: refreshWorkspace } = useWorkspace();
+  const { token, data, dataRefreshVersion, user, workspaceSettings, currentWorkspace, notifySuccess, notifyError, refresh: refreshWorkspace } = useWorkspace();
   const isManager = ["admin", "director", "receptionist", "cashier", "order_manager"].includes(user?.role);
   const isOperator = user?.role === "order_operator";
   const isCashier = user?.role === "cashier";
@@ -144,7 +144,7 @@ export function OrdersPage() {
 
   function replaceOrder(updated) { if (!updated?.id) return; setOrders((current) => current.some((order) => order.id === updated.id) ? current.map((order) => order.id === updated.id ? updated : order) : [updated, ...current]); setSelectedOrder((current) => current?.id === updated.id ? updated : current); }
   async function refresh(force = false) { const key = `${token}:${currentWorkspace?.id || ""}:${user?.role || ""}:${page}:${filterStatus}:${filterPriority}:${filterOperator}:${search}`; if (!force && loadedKey.current === key) return; loadedKey.current = key; setLoading(true); try { const requests = [getOrders(token, { page, pageSize: 25, status: filterStatus !== "all" ? filterStatus : undefined, priority: filterPriority !== "all" ? filterPriority : undefined, operatorId: filterOperator !== "all" ? filterOperator : undefined, search })]; if (isManager) requests.push(getOrderOperators(token)); const [loadedOrders, loadedOperators = []] = await Promise.all(requests); setOrders(loadedOrders.items || loadedOrders); setPagination(loadedOrders.pagination || null); setOperators(loadedOperators); } catch (error) { loadedKey.current = ""; notifyError("Commandes indisponibles", error.message); } finally { setLoading(false); } }
-  useEffect(() => { setOrders([]); setSelectedOrder(null); setPagination(null); loadedKey.current = ""; refresh(); if (!isManager) setOperators([]); }, [token, currentWorkspace?.id, user?.role, page, filterStatus, filterPriority, filterOperator, search]);
+  useEffect(() => { setOrders([]); setSelectedOrder(null); setPagination(null); loadedKey.current = ""; refresh(); if (!isManager) setOperators([]); }, [token, currentWorkspace?.id, user?.role, page, filterStatus, filterPriority, filterOperator, search, dataRefreshVersion]);
   useEffect(() => {
     if (!selectedOrder || selectedOrder.events) return undefined;
     let cancelled = false;

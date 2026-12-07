@@ -20,7 +20,7 @@ function emptyForm(currency = "USD", kind = "disbursement") {
 }
 
 export function CashDisbursementsPage() {
-  const { token, workspaceSettings, notifySuccess, notifyError } = useWorkspace();
+  const { token, dataRefreshVersion, workspaceSettings, notifySuccess, notifyError } = useWorkspace();
   const location = useLocation();
   const navigate = useNavigate();
   const [records, setRecords] = useState([]);
@@ -56,7 +56,7 @@ export function CashDisbursementsPage() {
     }
   }
 
-  useEffect(() => { refresh(); }, [token, page]);
+  useEffect(() => { refresh(); }, [token, page, dataRefreshVersion]);
 
   const filteredRecords = useMemo(() => records.filter((record) => {
     if (categoryFilter !== "all" && record.category !== categoryFilter) return false;

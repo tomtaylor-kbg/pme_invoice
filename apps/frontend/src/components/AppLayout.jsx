@@ -129,7 +129,7 @@ export function AppLayout() {
       })
       .catch(() => { if (active) { setActiveOrderCount(0); setPendingNeedCount(0); setCashSessionOpen(false); } });
     return () => { active = false; };
-  }, [token, user?.id, user?.role, data.invoices.length]);
+  }, [token, user?.id, user?.role, data]);
   const unpaidInvoiceCount = data.invoices.filter((invoice) => invoiceSettlementStatus(invoice) === "unpaid").length;
   const allNavKeys = new Set([...navItems, cashNavItem, needRequestNavItem].map((item) => item.key));
   const visibleKeys = ["admin", "director"].includes(displayRole)

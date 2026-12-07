@@ -1,23 +1,29 @@
+import { lazy, Suspense } from "react";
 import { Navigate, Outlet, Route, Routes, useNavigate } from "react-router-dom";
 import { LoginPanel } from "./LoginPanel";
 import { AppLayout } from "./AppLayout";
 import { WorkspaceProvider, useWorkspace } from "./WorkspaceProvider";
-import { DashboardPage } from "./pages/DashboardPage";
-import { ToolsPage } from "./pages/ToolsPage";
-import { ClientsPage } from "./pages/ClientsPage";
-import { UsersPage } from "./pages/UsersPage";
-import { InvoicesPage } from "./pages/InvoicesPage";
-import { AuditLogPage } from "./pages/AuditLogPage";
-import { ProformasPage } from "./pages/ProformasPage";
-import { DeliveryNotesPage } from "./pages/DeliveryNotesPage";
-import { SetupPage } from "./pages/SetupPage";
-import { OrdersPage } from "./pages/OrdersPage";
-import { CashRegisterPage } from "./pages/CashRegisterPage";
-import { CashReportsPage } from "./pages/CashReportsPage";
-import { CashDepositsPage } from "./pages/CashDepositsPage";
-import { NotFoundPage } from "./pages/NotFoundPage";
-import { NeedRequestsPage } from "./pages/NeedRequestsPage";
 import { DataLoadingState } from "./ui";
+
+const DashboardPage = lazy(() => import("./pages/DashboardPage").then(({ DashboardPage: page }) => ({ default: page })));
+const ToolsPage = lazy(() => import("./pages/ToolsPage").then(({ ToolsPage: page }) => ({ default: page })));
+const ClientsPage = lazy(() => import("./pages/ClientsPage").then(({ ClientsPage: page }) => ({ default: page })));
+const UsersPage = lazy(() => import("./pages/UsersPage").then(({ UsersPage: page }) => ({ default: page })));
+const InvoicesPage = lazy(() => import("./pages/InvoicesPage").then(({ InvoicesPage: page }) => ({ default: page })));
+const AuditLogPage = lazy(() => import("./pages/AuditLogPage").then(({ AuditLogPage: page }) => ({ default: page })));
+const DeliveryNotesPage = lazy(() => import("./pages/DeliveryNotesPage").then(({ DeliveryNotesPage: page }) => ({ default: page })));
+const SetupPage = lazy(() => import("./pages/SetupPage").then(({ SetupPage: page }) => ({ default: page })));
+const OrdersPage = lazy(() => import("./pages/OrdersPage").then(({ OrdersPage: page }) => ({ default: page })));
+const CashRegisterPage = lazy(() => import("./pages/CashRegisterPage").then(({ CashRegisterPage: page }) => ({ default: page })));
+const CashReportsPage = lazy(() => import("./pages/CashReportsPage").then(({ CashReportsPage: page }) => ({ default: page })));
+const CashDepositsPage = lazy(() => import("./pages/CashDepositsPage").then(({ CashDepositsPage: page }) => ({ default: page })));
+const NeedRequestsPage = lazy(() => import("./pages/NeedRequestsPage").then(({ NeedRequestsPage: page }) => ({ default: page })));
+const ProformasPage = lazy(() => import("./pages/ProformasPage").then(({ ProformasPage: page }) => ({ default: page })));
+const NotFoundPage = lazy(() => import("./pages/NotFoundPage").then(({ NotFoundPage: page }) => ({ default: page })));
+
+function RouteFallback() {
+  return <DataLoadingState label="Chargement de la page…" className="full-screen-loading" />;
+}
 
 function roleHomePath(role) {
   if (role === "accountant") return "/cash-reports";
@@ -85,7 +91,8 @@ function HomeRedirect() {
 
 export function AppRoutes() {
   return (
-    <Routes>
+    <Suspense fallback={<RouteFallback />}>
+      <Routes>
       <Route path="/login" element={<LoginRoute />} />
       <Route path="/" element={<HomeRedirect />} />
       <Route element={<RequireAuth />}>
@@ -110,7 +117,8 @@ export function AppRoutes() {
         </Route>
       </Route>
       <Route path="*" element={<NotFoundPage />} />
-    </Routes>
+      </Routes>
+    </Suspense>
   );
 }
 

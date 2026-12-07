@@ -8,7 +8,7 @@ import { buildCashDailyReportPrintHtml } from "../../utils/print/cashDailyReport
 const currencies = [["USD", "Dollar américain"], ["CDF", "Franc congolais"]];
 
 export function CashRegisterPage() {
-  const { token, data, user, workspaceSettings, notifySuccess, notifyError } = useWorkspace();
+  const { token, data, dataRefreshVersion, user, workspaceSettings, notifySuccess, notifyError } = useWorkspace();
   const defaultCurrency = workspaceSettings.defaultCurrency || "USD";
   const [session, setSession] = useState(undefined);
   const [report, setReport] = useState(null);
@@ -53,11 +53,11 @@ export function CashRegisterPage() {
     }
   }
 
-  useEffect(() => { refresh(); }, [token]);
+  useEffect(() => { refresh(); }, [token, dataRefreshVersion]);
   useEffect(() => {
     if (!movementOpen || !["admin", "director", "cashier"].includes(user?.role)) return;
     getNeedRequests(token).then((result) => setNeedRequests(result.items || result || [])).catch(() => setNeedRequests([]));
-  }, [movementOpen, token, user?.role]);
+  }, [movementOpen, token, user?.role, dataRefreshVersion]);
 
   async function openRegister(event) {
     event.preventDefault();
