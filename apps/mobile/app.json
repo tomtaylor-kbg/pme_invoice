@@ -32,7 +32,8 @@
     "plugins": [
       "expo-sqlite",
       "expo-secure-store",
-      ["expo-notifications",
+      [
+        "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
           "color": "#FFFFFF"

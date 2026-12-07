@@ -1,7 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, BackHandler, Modal, PanResponder, Pressable, Text, View } from "react-native";
+import {
+  Alert,
+  BackHandler,
+  Modal,
+  PanResponder,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { CashScreen } from "./CashScreen";
 import { ClientDetailScreen } from "./ClientDetailScreen";
 import { ClientsScreen } from "./ClientsScreen";
@@ -16,9 +27,28 @@ import { useThemeStyles } from "../styles";
 import { listItems, request } from "../api";
 import { notifyLocalOrderBadge } from "../notifications";
 
-const tabLabels = { dashboard: "Accueil", invoices: "Factures", orders: "Commandes", cash: "Caisse" };
+const tabLabels = {
+  dashboard: "Accueil",
+  invoices: "Factures",
+  orders: "Commandes",
+  cash: "Caisse",
+};
 
-export function WorkspaceScreen({ apiUrl, token, user, workspaceId, theme, onThemeChange, onUserChange, onWorkspaceChange, onClearCache, onLogout, notificationOrderId, onNotificationHandled, appVersion }) {
+export function WorkspaceScreen({
+  apiUrl,
+  token,
+  user,
+  workspaceId,
+  theme,
+  onThemeChange,
+  onUserChange,
+  onWorkspaceChange,
+  onClearCache,
+  onLogout,
+  notificationOrderId,
+  onNotificationHandled,
+  appVersion,
+}) {
   const styles = useThemeStyles();
   const insets = useSafeAreaInsets();
   const [route, setRoute] = useState({ type: "tab", view: "dashboard" });
@@ -32,17 +62,32 @@ export function WorkspaceScreen({ apiUrl, token, user, workspaceId, theme, onThe
   const previousOtherCount = useRef(null);
   const badgeScope = useRef("");
   const workspaces = Array.isArray(user?.workspaces) ? user.workspaces : [];
-  const currentWorkspace = workspaces.find((workspace) => workspace.id === workspaceId) || workspaces[0];
+  const currentWorkspace =
+    workspaces.find((workspace) => workspace.id === workspaceId) ||
+    workspaces[0];
   async function refreshOrderBadge() {
     try {
-      const path = user?.role === "order_operator" ? "/api/orders?view=assigned&page=1&pageSize=1" : "/api/orders?page=1&pageSize=100";
+      const path =
+        user?.role === "order_operator"
+          ? "/api/orders?view=assigned&page=1&pageSize=1"
+          : "/api/orders?page=1&pageSize=100";
       const payload = await request(apiUrl, path, { token });
       const items = listItems(payload);
       const isOperator = user?.role === "order_operator";
       const count = isOperator
-        ? (payload?.pagination?.total || items.length)
-        : items.filter((order) => new Set(["pending", "ready", "assigned", "processing", "blocked"]).has(order.status)).length;
-      const readyCount = isOperator ? 0 : items.filter((order) => order.status === "ready").length;
+        ? payload?.pagination?.total || items.length
+        : items.filter((order) =>
+            new Set([
+              "pending",
+              "ready",
+              "assigned",
+              "processing",
+              "blocked",
+            ]).has(order.status),
+          ).length;
+      const readyCount = isOperator
+        ? 0
+        : items.filter((order) => order.status === "ready").length;
       const otherCount = count - readyCount;
       const scope = `${user?.id || ""}:${workspaceId || ""}`;
       if (badgeScope.current !== scope) {
@@ -51,11 +96,29 @@ export function WorkspaceScreen({ apiUrl, token, user, workspaceId, theme, onThe
         previousReadyCount.current = null;
         previousOtherCount.current = null;
       }
-      if (previousReadyCount.current !== null && readyCount > previousReadyCount.current) {
-        void notifyLocalOrderBadge(count, previousBadgeCount.current, "Commandes prêtes", "ready-orders", readyCount - previousReadyCount.current).catch(() => {});
+      if (
+        previousReadyCount.current !== null &&
+        readyCount > previousReadyCount.current
+      ) {
+        void notifyLocalOrderBadge(
+          count,
+          previousBadgeCount.current,
+          "Commandes prêtes",
+          "ready-orders",
+          readyCount - previousReadyCount.current,
+        ).catch(() => {});
       }
-      if (previousOtherCount.current !== null && otherCount > previousOtherCount.current) {
-        void notifyLocalOrderBadge(count, previousBadgeCount.current ?? 0, "Nouvelles commandes", "order-badge", otherCount - previousOtherCount.current).catch(() => {});
+      if (
+        previousOtherCount.current !== null &&
+        otherCount > previousOtherCount.current
+      ) {
+        void notifyLocalOrderBadge(
+          count,
+          previousBadgeCount.current ?? 0,
+          "Nouvelles commandes",
+          "order-badge",
+          otherCount - previousOtherCount.current,
+        ).catch(() => {});
       }
       previousBadgeCount.current = count;
       previousReadyCount.current = readyCount;
@@ -66,25 +129,355 @@ export function WorkspaceScreen({ apiUrl, token, user, workspaceId, theme, onThe
       setOrderBadgeCount(0);
     }
   }
-  useEffect(() => { refreshOrderBadge(); const timer = setInterval(refreshOrderBadge, 15000); return () => clearInterval(timer); }, [apiUrl, token, user?.id, user?.role, workspaceId, notificationOrderId]);
-  function openInvoice(invoice) { const invoiceId = invoice?.id || invoice?.invoiceId; if (invoiceId) setRoute({ type: "invoice", invoiceId, returnRoute: route }); }
-  function openClient(client) { setRoute({ type: "client", client, returnRoute: route }); }
-  function openOrder(order) { if (order?.id) setRoute({ type: "order", orderId: order.id, returnRoute: route }); }
-  useEffect(() => { if (notificationOrderId) { openOrder({ id: notificationOrderId }); onNotificationHandled?.(); } }, [notificationOrderId]);
-  function goBack() { setRoute(route.returnRoute || { type: "tab", view: "dashboard" }); }
-  function quitApplication() { Alert.alert("Voulez-vous quitter ?", "Votre session restera enregistrée sur cet appareil.", [{ text: "Rester", style: "cancel" }, { text: "Quitter", style: "destructive", onPress: () => BackHandler.exitApp() }]); }
-  function confirmLogout() { Alert.alert("Déconnexion ?", "Voulez-vous fermer votre session sur cet appareil ?", [{ text: "Non", style: "cancel" }, { text: "Oui", style: "destructive", onPress: onLogout }]); }
-  useEffect(() => { const subscription = BackHandler.addEventListener("hardwareBackPress", () => { if (route.type !== "tab") { goBack(); } else { quitApplication(); } return true; }); return () => subscription.remove(); }, [route]);
-  const view = route.type === "tab" ? route.view : route.returnRoute?.view || "dashboard";
-  const dashboard = ["order_manager", "order_operator"].includes(user?.role)
-    ? <OrdersDashboardScreen apiUrl={apiUrl} token={token} role={user.role} onOrderPress={openOrder} syncKey={dataSyncKey} />
-    : <DashboardScreen apiUrl={apiUrl} token={token} onInvoicePress={openInvoice} onViewInvoices={() => setRoute({ type: "tab", view: "invoices" })} />;
-  const content = route.type === "invoice" ? <InvoiceDetailScreen apiUrl={apiUrl} token={token} invoiceId={route.invoiceId} onBack={goBack} /> : route.type === "client" ? <ClientDetailScreen client={route.client} onBack={goBack} /> : route.type === "order" ? <OrderDetailScreen apiUrl={apiUrl} token={token} orderId={route.orderId} role={user?.role} onBack={goBack} /> : { dashboard, invoices: <InvoicesScreen apiUrl={apiUrl} token={token} onInvoicePress={openInvoice} />, orders: <OrdersScreen apiUrl={apiUrl} token={token} onOrderPress={openOrder} syncKey={dataSyncKey} />, clients: <ClientsScreen apiUrl={apiUrl} token={token} onClientPress={openClient} />, cash: <CashScreen apiUrl={apiUrl} token={token} /> }[view];
-  const title = route.type === "invoice" ? "Détail facture" : route.type === "client" ? "Fiche client" : route.type === "order" ? "Détail commande" : tabLabels[view];
-  const operationalRole = ["order_manager", "order_operator"].includes(user?.role);
-  const tabs = [["dashboard", "Accueil", "home-outline", "home"], ["invoices", "Factures", "receipt-outline", "receipt"], ["orders", "Commandes", "clipboard-outline", "clipboard"], ["cash", "Caisse", "wallet-outline", "wallet"]].filter(([key]) => !operationalRole || !["invoices", "cash"].includes(key));
-  const swipeResponder = PanResponder.create({ onMoveShouldSetPanResponder: (_event, gestureState) => route.type === "tab" && Math.abs(gestureState.dx) > Math.abs(gestureState.dy) && Math.abs(gestureState.dx) > 24, onPanResponderRelease: (_event, gestureState) => { if (Math.abs(gestureState.dx) < 60) return; const index = tabs.findIndex(([key]) => key === view); if (index === -1) return; const nextIndex = gestureState.dx < 0 ? index + 1 : index - 1; const nextTab = tabs[nextIndex]; if (nextTab) setRoute({ type: "tab", view: nextTab[0] }); } });
-  function selectMore(action) { setMoreOpen(false); if (action === "clients" && user?.role !== "order_operator") setRoute({ type: "tab", view: "clients" }); if (action === "settings") setSettingsOpen(true); }
+  useEffect(() => {
+    refreshOrderBadge();
+    const timer = setInterval(refreshOrderBadge, 15000);
+    return () => clearInterval(timer);
+  }, [apiUrl, token, user?.id, user?.role, workspaceId, notificationOrderId]);
+  function openInvoice(invoice) {
+    const invoiceId = invoice?.id || invoice?.invoiceId;
+    if (invoiceId) setRoute({ type: "invoice", invoiceId, returnRoute: route });
+  }
+  function openClient(client) {
+    setRoute({ type: "client", client, returnRoute: route });
+  }
+  function openOrder(order) {
+    if (order?.id)
+      setRoute({ type: "order", orderId: order.id, returnRoute: route });
+  }
+  useEffect(() => {
+    if (notificationOrderId) {
+      openOrder({ id: notificationOrderId });
+      onNotificationHandled?.();
+    }
+  }, [notificationOrderId]);
+  function goBack() {
+    setRoute(route.returnRoute || { type: "tab", view: "dashboard" });
+  }
+  function quitApplication() {
+    Alert.alert(
+      "Voulez-vous quitter ?",
+      "Votre session restera enregistrée sur cet appareil.",
+      [
+        { text: "Rester", style: "cancel" },
+        {
+          text: "Quitter",
+          style: "destructive",
+          onPress: () => BackHandler.exitApp(),
+        },
+      ],
+    );
+  }
+  function confirmLogout() {
+    Alert.alert(
+      "Déconnexion ?",
+      "Voulez-vous fermer votre session sur cet appareil ?",
+      [
+        { text: "Non", style: "cancel" },
+        { text: "Oui", style: "destructive", onPress: onLogout },
+      ],
+    );
+  }
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener(
+      "hardwareBackPress",
+      () => {
+        if (route.type !== "tab") {
+          goBack();
+        } else {
+          quitApplication();
+        }
+        return true;
+      },
+    );
+    return () => subscription.remove();
+  }, [route]);
+  const view =
+    route.type === "tab" ? route.view : route.returnRoute?.view || "dashboard";
+  const dashboard = ["order_manager", "order_operator"].includes(user?.role) ? (
+    <OrdersDashboardScreen
+      apiUrl={apiUrl}
+      token={token}
+      role={user.role}
+      onOrderPress={openOrder}
+      syncKey={dataSyncKey}
+    />
+  ) : (
+    <DashboardScreen
+      apiUrl={apiUrl}
+      token={token}
+      onInvoicePress={openInvoice}
+      onViewInvoices={() => setRoute({ type: "tab", view: "invoices" })}
+    />
+  );
+  const content =
+    route.type === "invoice" ? (
+      <InvoiceDetailScreen
+        apiUrl={apiUrl}
+        token={token}
+        invoiceId={route.invoiceId}
+        onBack={goBack}
+      />
+    ) : route.type === "client" ? (
+      <ClientDetailScreen client={route.client} onBack={goBack} />
+    ) : route.type === "order" ? (
+      <OrderDetailScreen
+        apiUrl={apiUrl}
+        token={token}
+        orderId={route.orderId}
+        role={user?.role}
+        onBack={goBack}
+      />
+    ) : (
+      {
+        dashboard,
+        invoices: (
+          <InvoicesScreen
+            apiUrl={apiUrl}
+            token={token}
+            onInvoicePress={openInvoice}
+          />
+        ),
+        orders: (
+          <OrdersScreen
+            apiUrl={apiUrl}
+            token={token}
+            onOrderPress={openOrder}
+            syncKey={dataSyncKey}
+          />
+        ),
+        clients: (
+          <ClientsScreen
+            apiUrl={apiUrl}
+            token={token}
+            onClientPress={openClient}
+          />
+        ),
+        cash: <CashScreen apiUrl={apiUrl} token={token} />,
+      }[view]
+    );
+  const title =
+    route.type === "invoice"
+      ? "Détail facture"
+      : route.type === "client"
+        ? "Fiche client"
+        : route.type === "order"
+          ? "Détail commande"
+          : tabLabels[view];
+  const operationalRole = ["order_manager", "order_operator"].includes(
+    user?.role,
+  );
+  const tabs = [
+    ["dashboard", "Accueil", "home-outline", "home"],
+    ["invoices", "Factures", "receipt-outline", "receipt"],
+    ["orders", "Commandes", "clipboard-outline", "clipboard"],
+    ["cash", "Caisse", "wallet-outline", "wallet"],
+  ].filter(([key]) => !operationalRole || !["invoices", "cash"].includes(key));
+  const swipeResponder = PanResponder.create({
+    onMoveShouldSetPanResponder: (_event, gestureState) =>
+      route.type === "tab" &&
+      Math.abs(gestureState.dx) > Math.abs(gestureState.dy) &&
+      Math.abs(gestureState.dx) > 24,
+    onPanResponderRelease: (_event, gestureState) => {
+      if (Math.abs(gestureState.dx) < 60) return;
+      const index = tabs.findIndex(([key]) => key === view);
+      if (index === -1) return;
+      const nextIndex = gestureState.dx < 0 ? index + 1 : index - 1;
+      const nextTab = tabs[nextIndex];
+      if (nextTab) setRoute({ type: "tab", view: nextTab[0] });
+    },
+  });
+  function selectMore(action) {
+    setMoreOpen(false);
+    if (action === "clients" && user?.role !== "order_operator")
+      setRoute({ type: "tab", view: "clients" });
+    if (action === "settings") setSettingsOpen(true);
+  }
   const activeTabIconStyle = { borderRadius: 15, overflow: "visible" };
-  return <SafeAreaView style={styles.safe} edges={["top"]}><View style={styles.workspace}><View style={styles.workspaceHeader}><View><Text style={styles.workspaceTitle}>{title}</Text><Text style={styles.muted}>{route.type === "tab" ? `Bonjour ${user?.name || user?.username}` : "Informations complètes"}</Text>{currentWorkspace ? <Pressable onPress={() => workspaces.length > 1 && setWorkspaceOpen(true)} accessibilityRole="button"><Text style={styles.muted}>Bureau : {currentWorkspace.name}</Text></Pressable> : null}</View><View style={styles.headerActions}><Pressable onPress={() => setSettingsOpen(true)} style={styles.settingsButton} accessibilityLabel="Ouvrir les paramètres utilisateur"><Ionicons name="settings-outline" size={21} color={theme === "dark" ? "#93c5fd" : "#2563eb"} /></Pressable><Pressable onPress={confirmLogout} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Se déconnecter"><Ionicons name="log-out-outline" size={22} color={theme === "dark" ? "#fca5a5" : "#b42318"} /></Pressable></View></View><View style={styles.viewArea} {...swipeResponder.panHandlers}>{content}</View>{route.type === "tab" ? <View style={[styles.tabbar, { paddingBottom: Math.max(insets.bottom, 8) }]}>{tabs.map(([key, label, icon, activeIcon]) => <Pressable key={key} onPress={() => setRoute({ type: "tab", view: key })} style={styles.tab} accessibilityRole="tab" accessibilityState={{ selected: view === key }}><View style={[styles.tabIcon, view === key && styles.tabIconActive, view === key && activeTabIconStyle]}><Ionicons name={view === key ? activeIcon : icon} size={21} color={view === key ? (theme === "dark" ? "#93c5fd" : "#2563eb") : (theme === "dark" ? "#cbd5e1" : "#718079")} />{key === "orders" && orderBadgeCount > 0 ? <View style={styles.tabBadge}><Text style={styles.tabBadgeText}>{orderBadgeCount > 99 ? "99+" : orderBadgeCount}</Text></View> : null}</View><Text style={[styles.tabText, view === key && styles.tabTextActive]}>{label}</Text></Pressable>)}<Pressable onPress={() => setMoreOpen(true)} style={styles.tab} accessibilityRole="button"><View style={styles.tabIcon}><Text style={styles.moreIcon}>•••</Text></View><Text style={styles.tabText}>Plus</Text></Pressable></View> : null}<Modal animationType="slide" transparent visible={moreOpen} onRequestClose={() => setMoreOpen(false)}><Pressable style={styles.moreBackdrop} onPress={() => setMoreOpen(false)}><View style={styles.moreSheet}><Text style={styles.modalTitle}>Plus</Text><Pressable style={styles.moreAction} onPress={() => selectMore("clients")}><Text style={styles.moreActionText}>Clients</Text></Pressable><Pressable style={styles.moreAction} onPress={() => selectMore("settings")}><Text style={styles.moreActionText}>Réglages</Text></Pressable></View></Pressable></Modal><Modal animationType="slide" transparent visible={workspaceOpen} onRequestClose={() => setWorkspaceOpen(false)}><Pressable style={styles.moreBackdrop} onPress={() => setWorkspaceOpen(false)}><View style={styles.moreSheet}><Text style={styles.modalTitle}>Choisir un Bureau</Text>{workspaces.map((workspace) => <Pressable key={workspace.id} style={styles.moreAction} onPress={() => { setWorkspaceOpen(false); onWorkspaceChange?.(workspace.id); }}><Text style={styles.moreActionText}>{workspace.name}{workspace.id === workspaceId ? " · actif" : ""}</Text></Pressable>)}</View></Pressable></Modal><UserSettingsModal visible={settingsOpen} apiUrl={apiUrl} token={token} user={user} theme={theme} onThemeChange={onThemeChange} onUserChange={onUserChange} onClearCache={onClearCache} appVersion={appVersion} onLogout={onLogout} onClose={() => setSettingsOpen(false)} /></View></SafeAreaView>;
+  return (
+    <SafeAreaView style={styles.safe} edges={["top"]}>
+      <View style={styles.workspace}>
+        <View style={styles.workspaceHeader}>
+          <View>
+            <Text style={styles.workspaceTitle}>{title}</Text>
+            <Text style={styles.muted}>
+              {route.type === "tab"
+                ? `Bonjour ${user?.name || user?.username}`
+                : "Informations complètes"}
+            </Text>
+            {currentWorkspace ? (
+              <Pressable
+                onPress={() => workspaces.length > 1 && setWorkspaceOpen(true)}
+                accessibilityRole="button"
+              >
+                <Text style={styles.muted}>
+                  Bureau : {currentWorkspace.name}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <View style={styles.headerActions}>
+            <Pressable
+              onPress={() => setSettingsOpen(true)}
+              style={styles.settingsButton}
+              accessibilityLabel="Ouvrir les paramètres utilisateur"
+            >
+              <Ionicons
+                name="settings-outline"
+                size={21}
+                color={theme === "dark" ? "#93c5fd" : "#2563eb"}
+              />
+            </Pressable>
+            <Pressable
+              onPress={confirmLogout}
+              style={styles.iconButton}
+              accessibilityRole="button"
+              accessibilityLabel="Se déconnecter"
+            >
+              <Ionicons
+                name="log-out-outline"
+                size={22}
+                color={theme === "dark" ? "#fca5a5" : "#b42318"}
+              />
+            </Pressable>
+          </View>
+        </View>
+        <View style={styles.viewArea} {...swipeResponder.panHandlers}>
+          {content}
+        </View>
+        {route.type === "tab" ? (
+          <View
+            style={[
+              styles.tabbar,
+              { paddingBottom: Math.max(insets.bottom, 8) },
+            ]}
+          >
+            {tabs.map(([key, label, icon, activeIcon]) => (
+              <Pressable
+                key={key}
+                onPress={() => setRoute({ type: "tab", view: key })}
+                style={styles.tab}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: view === key }}
+              >
+                <View
+                  style={[
+                    styles.tabIcon,
+                    view === key && styles.tabIconActive,
+                    view === key && activeTabIconStyle,
+                  ]}
+                >
+                  <Ionicons
+                    name={view === key ? activeIcon : icon}
+                    size={21}
+                    color={
+                      view === key
+                        ? theme === "dark"
+                          ? "#93c5fd"
+                          : "#2563eb"
+                        : theme === "dark"
+                          ? "#cbd5e1"
+                          : "#718079"
+                    }
+                  />
+                  {key === "orders" && orderBadgeCount > 0 ? (
+                    <View style={styles.tabBadge}>
+                      <Text style={styles.tabBadgeText}>
+                        {orderBadgeCount > 99 ? "99+" : orderBadgeCount}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+                <Text
+                  style={[styles.tabText, view === key && styles.tabTextActive]}
+                >
+                  {label}
+                </Text>
+              </Pressable>
+            ))}
+            <Pressable
+              onPress={() => setMoreOpen(true)}
+              style={styles.tab}
+              accessibilityRole="button"
+            >
+              <View style={styles.tabIcon}>
+                <Text style={styles.moreIcon}>•••</Text>
+              </View>
+              <Text style={styles.tabText}>Plus</Text>
+            </Pressable>
+          </View>
+        ) : null}
+        <Modal
+          animationType="slide"
+          transparent
+          visible={moreOpen}
+          onRequestClose={() => setMoreOpen(false)}
+        >
+          <Pressable
+            style={styles.moreBackdrop}
+            onPress={() => setMoreOpen(false)}
+          >
+            <View style={styles.moreSheet}>
+              <Text style={styles.modalTitle}>Plus</Text>
+              <Pressable
+                style={styles.moreAction}
+                onPress={() => selectMore("clients")}
+              >
+                <Text style={styles.moreActionText}>Clients</Text>
+              </Pressable>
+              <Pressable
+                style={styles.moreAction}
+                onPress={() => selectMore("settings")}
+              >
+                <Text style={styles.moreActionText}>Réglages</Text>
+              </Pressable>
+            </View>
+          </Pressable>
+        </Modal>
+        <Modal
+          animationType="slide"
+          transparent
+          visible={workspaceOpen}
+          onRequestClose={() => setWorkspaceOpen(false)}
+        >
+          <Pressable
+            style={styles.moreBackdrop}
+            onPress={() => setWorkspaceOpen(false)}
+          >
+            <View style={styles.moreSheet}>
+              <Text style={styles.modalTitle}>Choisir un Bureau</Text>
+              {workspaces.map((workspace) => (
+                <Pressable
+                  key={workspace.id}
+                  style={styles.moreAction}
+                  onPress={() => {
+                    setWorkspaceOpen(false);
+                    onWorkspaceChange?.(workspace.id);
+                  }}
+                >
+                  <Text style={styles.moreActionText}>
+                    {workspace.name}
+                    {workspace.id === workspaceId ? " · actif" : ""}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </Pressable>
+        </Modal>
+        <UserSettingsModal
+          visible={settingsOpen}
+          apiUrl={apiUrl}
+          token={token}
+          user={user}
+          theme={theme}
+          onThemeChange={onThemeChange}
+          onUserChange={onUserChange}
+          onClearCache={onClearCache}
+          appVersion={appVersion}
+          onLogout={onLogout}
+          onClose={() => setSettingsOpen(false)}
+        />
+      </View>
+    </SafeAreaView>
+  );
 }
