@@ -19,12 +19,21 @@ function validateInvoiceLine(line, index) {
 }
 
 function validateInvoiceCreate(body = {}) {
-  const { clientId, manualClientName, manualClientEmail, issueDate, dueDate, lines } = body;
+  const { clientId, manualClientName, manualClientEmail, issueDate, dueDate, lines, paymentAmount, paymentMethod, paymentDate } = body;
   if ((!clientId && !String(manualClientName || "").trim()) || !issueDate || !dueDate) {
     return "Le client, la date d’édition et la date d’échéance sont obligatoires.";
   }
   if (manualClientEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(manualClientEmail).trim())) {
     return "L’adresse e-mail du client n’est pas valide.";
+  }
+  if (paymentAmount !== undefined && (Number.isNaN(Number(paymentAmount)) || Number(paymentAmount) < 0)) {
+    return "Le montant payé doit être un nombre positif ou nul.";
+  }
+  if (paymentMethod !== undefined && !["cash", "card", "bank_transfer", "mobile_money", "check", "other"].includes(String(paymentMethod))) {
+    return "Le mode de paiement sélectionné n’est pas valide.";
+  }
+  if (paymentDate !== undefined && Number.isNaN(new Date(paymentDate).getTime())) {
+    return "La date du paiement n’est pas valide.";
   }
   if (lines !== undefined) {
     if (!Array.isArray(lines)) {

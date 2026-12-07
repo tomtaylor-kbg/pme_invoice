@@ -160,6 +160,11 @@ function emptyForms() {
       dueDate: todayISO(),
       taxRate: "20",
       notes: "",
+      paymentAmount: "0",
+      paymentMethod: "cash",
+      paymentDate: todayISO(),
+      paymentReference: "",
+      paymentNotes: "",
       lines: [createInvoiceLineDraft()]
     },
     payment: {
@@ -257,6 +262,8 @@ export function WorkspaceProvider({ children }) {
   const [theme, setTheme] = useState(() => readTheme());
   const [forms, setForms] = useState(emptyForms());
   const [editor, setEditor] = useState({ kind: null, id: null });
+  const editorRef = useRef(editor);
+  editorRef.current = editor;
   const toastTimersRef = useRef(new Map());
 
   function resetWorkspaceSettings() {
@@ -420,7 +427,7 @@ export function WorkspaceProvider({ children }) {
             ...current,
             invoice: {
               ...current.invoice,
-              number: preview.number
+              number: current.invoice.number || preview.number
             }
           }));
         }
@@ -430,7 +437,7 @@ export function WorkspaceProvider({ children }) {
             ...current,
             invoice: {
               ...current.invoice,
-              number: suggestInvoiceNumber(data.invoices, prefix, issueDate)
+                number: current.invoice.number || suggestInvoiceNumber(data.invoices, prefix, issueDate)
             }
           }));
         }
@@ -538,7 +545,7 @@ export function WorkspaceProvider({ children }) {
     let syncing = false;
 
     async function synchronize() {
-      if (cancelled || syncing || document.visibilityState === "hidden") return;
+      if (cancelled || syncing || document.visibilityState === "hidden" || editorRef.current.kind) return;
       syncing = true;
       try {
         await hydrate(token, { silent: true });
@@ -547,7 +554,7 @@ export function WorkspaceProvider({ children }) {
       }
     }
 
-    const timer = window.setInterval(synchronize, 15000);
+    const timer = window.setInterval(synchronize, 60000);
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") void synchronize();
     };
@@ -750,16 +757,17 @@ export function WorkspaceProvider({ children }) {
     async function beginEditInvoice(item) {
       item = await loadInvoiceDetails(item);
       if (!item) return;
+      const hasRegisteredClient = Boolean(item.clientId || item.client?.id);
       setEditor({ kind: "invoice", id: item.id });
       setForms((current) => ({
         ...current,
         invoice: {
           number: item.number || "",
-          clientId: item.clientId || item.client?.id || "",
-          clientMode: "crm",
-          manualClientName: "",
-          manualClientEmail: "",
-          manualClientCompany: "",
+          clientId: hasRegisteredClient ? (item.clientId || item.client.id) : "",
+          clientMode: hasRegisteredClient ? "crm" : "manual",
+          manualClientName: item.customerName || "",
+          manualClientEmail: item.customerEmail || "",
+          manualClientCompany: item.customerCompany || "",
           userId: item.userId || item.creator?.id || "",
           status: item.status || "draft",
           currency: item.currency || "USD",
@@ -907,6 +915,19 @@ export function WorkspaceProvider({ children }) {
           taxRate: invoiceTaxRate,
           lines: normalizedLines
         };
+        if (editor.kind !== "invoice" || !editor.id) {
+          payload.paymentAmount = toMoneyValue(forms.invoice.paymentAmount);
+          payload.paymentMethod = forms.invoice.paymentMethod;
+          payload.paymentDate = forms.invoice.paymentDate || todayISO();
+          payload.paymentReference = forms.invoice.paymentReference;
+          payload.paymentNotes = forms.invoice.paymentNotes;
+        } else {
+          delete payload.paymentAmount;
+          delete payload.paymentMethod;
+          delete payload.paymentDate;
+          delete payload.paymentReference;
+          delete payload.paymentNotes;
+        }
         if (editor.kind === "invoice" && editor.id) {
           await updateInvoice(token, editor.id, payload);
         } else {

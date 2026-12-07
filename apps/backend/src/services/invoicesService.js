@@ -263,6 +263,63 @@ async function previewNextInvoiceNumber(prisma, workspaceId, data = {}) {
   return buildInvoiceNumber(issueDate, nextSequence);
 }
 
+async function recordInvoicePayment(tx, invoice, data = {}, workspaceId) {
+  const requestedAmount = normalizePaymentAmount(data.amount);
+  if (Number(requestedAmount) <= 0) return null;
+  if (Number(requestedAmount) > Number(invoice.total || 0) + 0.005) {
+    const error = new Error("Le montant du paiement dépasse le total de la facture.");
+    error.code = "PAYMENT_EXCEEDS_BALANCE";
+    throw error;
+  }
+
+  const method = normalizePaymentMethod(data.method);
+  let cashSessionId = data.cashSessionId || null;
+  if (method === "cash") {
+    const activeSession = await tx.cashRegisterSession.findFirst({ where: { workspaceId, status: "open" }, orderBy: { openedAt: "desc" } });
+    if (!activeSession) {
+      const today = new Date();
+      const businessDate = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
+      const closedToday = await tx.cashRegisterSession.findFirst({ where: { workspaceId, status: "closed", businessDate }, select: { id: true } });
+      const error = new Error(closedToday ? "La caisse du jour est déjà clôturée. Le paiement ne peut pas être enregistré." : "Ouvrez une session de caisse avant d'enregistrer un paiement.");
+      error.code = closedToday ? "CASH_SESSION_CLOSED" : "CASH_SESSION_REQUIRED";
+      throw error;
+    }
+    cashSessionId = activeSession.id;
+  }
+
+  const created = await tx.payment.create({
+    data: {
+      workspaceId,
+      invoiceId: invoice.id,
+      userId: data.userId || null,
+      amount: requestedAmount,
+      method,
+      cashSessionId,
+      paidAt: data.paidAt ? new Date(data.paidAt) : new Date(),
+      reference: data.reference || null,
+      notes: data.notes || null
+    },
+    include: paymentInclude()
+  });
+
+  await syncInvoicePaymentStatus(tx, invoice.id, workspaceId);
+  const invoiceAfterPayment = await tx.invoice.findFirst({
+    where: { id: invoice.id, ...(workspaceId ? { workspaceId } : {}) },
+    select: { clientId: true, customerName: true, customerCompany: true, customerEmail: true, customerPhone: true, customerAddress: true, total: true, payments: { select: { amount: true } } }
+  });
+  const totalPaid = (invoiceAfterPayment?.payments || []).reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const paidAt = created.paidAt;
+  const year = paidAt.getUTCFullYear();
+  const receiptCounter = await tx.receiptCounter.upsert({ where: { workspaceId_year: { workspaceId, year } }, update: { currentSequence: { increment: 1 } }, create: { workspaceId, year, currentSequence: 1 } });
+  await tx.receipt.create({ data: { workspaceId, number: `REC-${year}-${String(receiptCounter.currentSequence).padStart(4, "0")}`, paymentId: created.id, invoiceId: invoice.id, clientId: invoiceAfterPayment.clientId, customerName: invoiceAfterPayment.customerName, customerCompany: invoiceAfterPayment.customerCompany, customerEmail: invoiceAfterPayment.customerEmail, customerPhone: invoiceAfterPayment.customerPhone, customerAddress: invoiceAfterPayment.customerAddress, amount: created.amount, method: created.method, receivedAt: created.paidAt, balanceDue: Math.max(0, Number(invoiceAfterPayment.total || 0) - totalPaid) } });
+
+  if (cashSessionId) {
+    await tx.cashRegisterMovement.create({ data: { workspaceId, sessionId: cashSessionId, userId: data.userId || null, type: "in", amount: created.amount, currency: invoice.currency, invoiceId: invoice.id, paymentId: created.id, description: `Paiement ${created.method} · facture ${invoice.number}` } });
+  }
+
+  return created;
+}
+
 async function createInvoice(prisma, data, workspaceId) {
   const lines = Array.isArray(data.lines) ? data.lines.map(normalizeInvoiceLine) : [];
   const taxRate = data.taxRate !== undefined ? toNumber(data.taxRate, 20) : 20;
@@ -318,7 +375,7 @@ async function createInvoice(prisma, data, workspaceId) {
     const clientId = data.clientId || null;
     const customer = clientId ? {} : normalizeCustomerSnapshot(data);
 
-    return tx.invoice.create({
+    const createdInvoice = await tx.invoice.create({
       data: {
         number: buildInvoiceNumber(issueDate, nextSequence),
         ...(workspaceId ? { workspaceId } : {}),
@@ -340,6 +397,17 @@ async function createInvoice(prisma, data, workspaceId) {
           : undefined
       }
     });
+
+    await recordInvoicePayment(tx, createdInvoice, {
+      amount: data.paymentAmount,
+      method: data.paymentMethod,
+      paidAt: data.paymentDate,
+      reference: data.paymentReference,
+      notes: data.paymentNotes,
+      userId: data.userId
+    }, workspaceId);
+
+    return createdInvoice;
   }, { maxWait: 10000, timeout: 15000 });
 
   await syncOverdueInvoices(prisma, workspaceId);
@@ -377,7 +445,16 @@ async function updateInvoice(prisma, id, data, workspaceId) {
 
   const invoiceData = {
     ...(data.number !== undefined ? { number: data.number } : {}),
-    ...(data.clientId !== undefined ? { clientId: data.clientId } : {}),
+    ...(data.clientId !== undefined ? {
+      clientId: data.clientId || null,
+      ...(data.clientId ? {
+        customerName: null,
+        customerCompany: null,
+        customerEmail: null,
+        customerPhone: null,
+        customerAddress: null
+      } : {})
+    } : {}),
     ...(data.userId !== undefined ? { userId: data.userId || null } : {}),
     ...(data.status !== undefined ? { status: data.status } : {}),
     ...(data.currency !== undefined ? { currency: data.currency } : {}),
@@ -505,7 +582,7 @@ async function createInvoicePayment(prisma, invoiceId, data = {}, workspaceId) {
 
   const requestedAmount = normalizePaymentAmount(data.amount);
   const alreadyPaid = (invoice.payments || []).reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
-  if (alreadyPaid + requestedAmount > Number(invoice.total || 0) + 0.005) {
+  if (alreadyPaid + Number(requestedAmount) > Number(invoice.total || 0) + 0.005) {
     const error = new Error("Le montant du paiement dépasse le solde restant dû de la facture.");
     error.code = "PAYMENT_EXCEEDS_BALANCE";
     throw error;
@@ -572,7 +649,7 @@ async function updateInvoicePayment(prisma, id, data = {}, workspaceId) {
   if (data.amount !== undefined) {
     const requestedAmount = normalizePaymentAmount(data.amount);
     const alreadyPaidWithoutCurrent = (existing.invoice.payments || []).reduce((sum, payment) => sum + Number(payment.amount || 0), 0) - Number(existing.amount || 0);
-    if (alreadyPaidWithoutCurrent + requestedAmount > Number(existing.invoice.total || 0) + 0.005) {
+    if (alreadyPaidWithoutCurrent + Number(requestedAmount) > Number(existing.invoice.total || 0) + 0.005) {
       const error = new Error("Le montant du paiement dépasse le solde restant dû de la facture.");
       error.code = "PAYMENT_EXCEEDS_BALANCE";
       throw error;

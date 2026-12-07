@@ -5,15 +5,16 @@ function clientLabel(client) {
   return client?.displayName || client?.company || `${client?.firstName || ""} ${client?.lastName || ""}`.trim() || "Client";
 }
 
-export function ClientSearchField({ token, value, onChange, clients = [], status = "all", clientType = "all", label = "Client" }) {
+export function ClientSearchField({ token, value, onChange, clients = [], status = "all", clientType = "all", label = "Client", allowManual = false, manualValue = "", onManualChange = () => {} }) {
   const selectedClient = clients.find((client) => client.id === value);
-  const [query, setQuery] = useState(() => selectedClient ? clientLabel(selectedClient) : "");
+  const [query, setQuery] = useState(() => selectedClient ? clientLabel(selectedClient) : manualValue);
   const [results, setResults] = useState(selectedClient ? [selectedClient] : []);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (selectedClient && value) setQuery(clientLabel(selectedClient));
-  }, [selectedClient?.id, value]);
+    else if (!value && allowManual) setQuery(manualValue || "");
+  }, [allowManual, manualValue, selectedClient?.id, value]);
 
   useEffect(() => {
     if (value) {
@@ -57,13 +58,13 @@ export function ClientSearchField({ token, value, onChange, clients = [], status
       id={`client-search-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
       required={!value}
       value={query}
-      onChange={(event) => { setQuery(event.target.value); onChange(""); }}
+      onChange={(event) => { setQuery(event.target.value); onChange(""); if (allowManual) onManualChange(event.target.value); }}
       placeholder="Rechercher par nom ou société"
       autoComplete="off"
     />
     {loading && <small className="overlay-hint">Recherche…</small>}
     {query.trim().length < 2 && !value && <small className="overlay-hint">Saisissez au moins 2 caractères.</small>}
-    {query.trim().length >= 2 && !value && !loading && !results.length && <small className="overlay-hint">Aucun client trouvé.</small>}
+    {query.trim().length >= 2 && !value && !loading && !results.length && <small className="overlay-hint">Aucun client trouvé : ce nom sera utilisé comme client ponctuel.</small>}
     {results.length > 0 && !value && <div className="order-client-results" role="listbox">
       {results.map((client) => <button key={client.id} type="button" role="option" className="order-client-result" onClick={() => { onChange(client.id); setQuery(clientLabel(client)); setResults([client]); }}>
         {clientLabel(client)}<small>{client.phone || client.email || "Client enregistré"}</small>

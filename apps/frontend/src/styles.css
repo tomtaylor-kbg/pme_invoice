@@ -3097,6 +3097,11 @@ tbody tr:hover {
   color: var(--danger);
 }
 
+.invoices-table .badge.partial {
+  background: color-mix(in srgb, var(--warning) 16%, transparent);
+  color: var(--warning);
+}
+
 .invoices-table .badge.sent {
   background: color-mix(in srgb, var(--warning) 14%, transparent);
   color: var(--warning);

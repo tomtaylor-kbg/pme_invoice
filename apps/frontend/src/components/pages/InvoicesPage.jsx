@@ -66,8 +66,6 @@ export function InvoicesPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState(searchParams.get("status") || "all");
   const [clientFilter, setClientFilter] = useState("all");
-  const [invoiceClientType, setInvoiceClientType] = useState("all");
-  const [invoiceClientStatus, setInvoiceClientStatus] = useState("active");
   const [invoiceConfirmation, setInvoiceConfirmation] = useState(null);
 
   const isEditing = editor.kind === "invoice" && Boolean(editor.id);
@@ -128,11 +126,17 @@ export function InvoicesPage() {
     setStatusFilter(searchParams.get("status") || "all");
   }, [searchParams]);
 
-  const filteredInvoices = data.invoices.filter((invoice) => {
+  function invoiceListStatus(invoice) {
     const settlementStatus = invoiceSettlementStatus(invoice);
-    const isOpen = settlementStatus === "unpaid";
+    if (settlementStatus === "paid") return "paid";
+    return Number(invoice.amountPaid || 0) > 0 ? "partial" : "unpaid";
+  }
+
+  const filteredInvoices = data.invoices.filter((invoice) => {
+    const listStatus = invoiceListStatus(invoice);
+    const isOpen = listStatus !== "paid";
     if (statusFilter === "open" && !isOpen) return false;
-    if (statusFilter !== "all" && statusFilter !== "open" && settlementStatus !== statusFilter) {
+    if (statusFilter !== "all" && statusFilter !== "open" && listStatus !== statusFilter) {
       return false;
     }
     if (clientFilter !== "all" && invoice.clientId !== clientFilter) {
@@ -308,6 +312,7 @@ export function InvoicesPage() {
                 >
                   <option value="all">Tous les statuts</option>
                   <option value="unpaid">Impayées</option>
+                  <option value="partial">Avec acompte</option>
                   <option value="paid">Payées</option>
                 </select>
                 </label>
@@ -332,7 +337,7 @@ export function InvoicesPage() {
             {isHydrating ? <DataLoadingState label="Chargement des factures…" className="page-loading-state" /> : filteredInvoices.length > 0 ? <div className="panel entity-list-panel"><Table className="entity-list-table invoices-table" columns={["Facture / Client", "Date", "Statut", "Paiement", "Total", "Encaissé", "Reste dû", "Actions"]} rows={filteredInvoices.map((invoice) => [
               <div className="table-primary-cell"><strong>{invoiceDisplayLabel(invoice)}</strong><small>{invoice.client?.clientType === "company" ? invoice.client.company : [invoice.client?.firstName, invoice.client?.lastName].filter(Boolean).join(" ") || invoice.client?.company || "Client"}</small>{(invoice.deliveryNotes || []).map((note) => <small key={note.id} className="document-link-label">BL lié : {note.number}</small>)}</div>,
               formatDate(invoice.issueDate),
-              <span className={`badge ${invoiceSettlementStatus(invoice)}`}>{invoicePaymentStatusLabel(invoice)}</span>,
+              <span className={`badge ${invoiceListStatus(invoice)}`}>{invoicePaymentStatusLabel(invoice)}</span>,
               invoice.payments?.length ? `${invoice.payments.length} paiement${invoice.payments.length > 1 ? "s" : ""}` : "Aucun paiement",
               <strong>{money(invoice.total, invoice.currency)}</strong>,
               money(invoice.amountPaid ?? 0, invoice.currency),
@@ -389,34 +394,36 @@ export function InvoicesPage() {
               }))}
             />
           </label>
-          <label className="invoice-form-field">
-            Type de client
-            <select value={forms.invoice.clientMode || "crm"} onChange={(event) => setForms((current) => ({
+          <ClientSearchField
+            token={token}
+            value={forms.invoice.clientId}
+            clients={data.clients}
+            status="active"
+            clientType="all"
+            label="Client"
+            allowManual
+            manualValue={forms.invoice.manualClientName}
+            onManualChange={(manualClientName) => setForms((current) => ({
               ...current,
-              invoice: { ...current.invoice, clientMode: event.target.value }
-            }))}>
-              <option value="crm">Client enregistré</option>
-              {!isEditing && <option value="manual">Client ponctuel</option>}
-            </select>
-          </label>
-          {forms.invoice.clientMode === "manual" && !isEditing ? <>
-            <label className="invoice-form-field">Nom du client
-              <input required autoComplete="name" value={forms.invoice.manualClientName} onChange={(event) => setForms((current) => ({ ...current, invoice: { ...current.invoice, manualClientName: event.target.value } }))} />
-            </label>
+              invoice: { ...current.invoice, clientId: "", clientMode: "manual", manualClientName }
+            }))}
+            onChange={(clientId) => setForms((current) => ({
+              ...current,
+              invoice: {
+                ...current.invoice,
+                clientId,
+                clientMode: clientId ? "crm" : "manual",
+                ...(clientId ? { manualClientName: "", manualClientCompany: "", manualClientEmail: "" } : {})
+              }
+            }))}
+          />
+          {!forms.invoice.clientId && <>
             <label className="invoice-form-field">Société (facultatif)
               <input autoComplete="organization" value={forms.invoice.manualClientCompany} onChange={(event) => setForms((current) => ({ ...current, invoice: { ...current.invoice, manualClientCompany: event.target.value } }))} />
             </label>
             <label className="invoice-form-field">E-mail (facultatif)
               <input type="email" autoComplete="email" value={forms.invoice.manualClientEmail} onChange={(event) => setForms((current) => ({ ...current, invoice: { ...current.invoice, manualClientEmail: event.target.value } }))} />
             </label>
-          </> : <>
-          <label className="invoice-form-field">Catégorie du client
-            <select value={invoiceClientType} onChange={(event) => setInvoiceClientType(event.target.value)}><option value="all">Tous</option><option value="individual">Personne physique</option><option value="company">Entité</option></select>
-          </label>
-          <label className="invoice-form-field">Statut du client
-            <select value={invoiceClientStatus} onChange={(event) => setInvoiceClientStatus(event.target.value)}><option value="active">Actifs</option><option value="all">Tous</option><option value="inactive">Inactifs</option></select>
-          </label>
-          <ClientSearchField token={token} value={forms.invoice.clientId} clients={data.clients} status={invoiceClientStatus} clientType={invoiceClientType} onChange={(clientId) => setForms((current) => ({ ...current, invoice: { ...current.invoice, clientId } }))} />
           </>}
           <label className="invoice-form-field">
             Devise
@@ -528,6 +535,39 @@ export function InvoicesPage() {
               <strong className="invoice-total-value">{money(invoiceTotalTTC, selectedCurrency)}</strong>
             </div>
           </div>
+          {!isEditing && <>
+            <label className="invoice-form-field">
+              Montant payé à la création
+              <input
+                type="number"
+                min="0"
+                max={Math.max(0, invoiceTotalTTC)}
+                step="0.01"
+                value={forms.invoice.paymentAmount}
+                onChange={(event) => setForms((current) => ({ ...current, invoice: { ...current.invoice, paymentAmount: event.target.value } }))}
+              />
+              <small className="field-hint">0 = impayée · inférieur au total = acompte · égal au total = soldée</small>
+            </label>
+            <label className="invoice-form-field">
+              Mode de paiement
+              <select value={forms.invoice.paymentMethod} onChange={(event) => setForms((current) => ({ ...current, invoice: { ...current.invoice, paymentMethod: event.target.value } }))}>
+                <option value="cash">Espèces</option>
+                <option value="card">Carte</option>
+                <option value="bank_transfer">Virement</option>
+                <option value="mobile_money">Mobile money</option>
+                <option value="check">Chèque</option>
+                <option value="other">Autre</option>
+              </select>
+            </label>
+            <label className="invoice-form-field">
+              Date du paiement
+              <input type="date" value={forms.invoice.paymentDate} onChange={(event) => setForms((current) => ({ ...current, invoice: { ...current.invoice, paymentDate: event.target.value } }))} />
+            </label>
+            <label className="invoice-form-field">
+              Référence du paiement
+              <input value={forms.invoice.paymentReference} onChange={(event) => setForms((current) => ({ ...current, invoice: { ...current.invoice, paymentReference: event.target.value } }))} />
+            </label>
+          </>}
           <label className="invoice-form-field invoice-form-span-2">
             Notes
             <textarea

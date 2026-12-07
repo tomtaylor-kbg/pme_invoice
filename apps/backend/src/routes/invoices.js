@@ -65,7 +65,7 @@ function createInvoicesRouter({ prisma, requireAuth, requireWorkspace }) {
       const { id } = req.params;
       res.json(await updateInvoice(prisma, id, req.body || {}, req.workspace.id));
     } catch (error) {
-      if (error.code === "INVOICE_SETTLED") {
+      if (["INVOICE_SETTLED", "PAYMENT_EXCEEDS_BALANCE", "CASH_SESSION_REQUIRED", "CASH_SESSION_CLOSED"].includes(error.code)) {
         return res.status(409).json({ message: error.message });
       }
       next(error);

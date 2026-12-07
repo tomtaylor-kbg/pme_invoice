@@ -96,7 +96,7 @@ export function invoicePaymentStatusLabel(invoice = {}) {
   const paid = toMoneyValue(invoice.amountPaid);
 
   if (total > 0 && paid >= total) return "Payée";
-  if (paid > 0) return "Partielle";
+  if (paid > 0) return "Acompte";
   return "Impayée";
 }
 
