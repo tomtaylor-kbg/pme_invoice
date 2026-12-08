@@ -39,7 +39,7 @@ npm run dev
 - `npm run dev:frontend` : lance uniquement le frontend
 - `npm run dev:mobile` : lance l’application mobile Expo
 
-Depuis `apps/mobile`, `npm run build:apk` génère un APK Android de test via EAS. `npm run build:production-apk` génère une APK production installable directement, tandis que `npm run build:production` génère un Android App Bundle destiné au Play Store. Configurez l’URL publique de l’API au premier démarrage ; pour un test USB local, utilisez `localhost` avec `adb reverse tcp:4000 tcp:4000`.
+Depuis `apps/mobile`, `npm run build:apk` génère un APK Android de test via EAS. `npm run build:production-apk` génère une APK production installable directement, tandis que `npm run build:production` génère un Android App Bundle destiné au Play Store. `EXPO_PUBLIC_API_URL` est intégrée à l’application lors de la compilation : configurez une URL publique HTTPS dans l’environnement EAS sélectionné par chaque profil (`preview` ou `production`). N’utilisez `localhost` qu’en développement local avec `adb reverse tcp:4000 tcp:4000` ; sur un téléphone, `localhost` désigne le téléphone lui-même.
 - `npm run build` : compile les deux workspaces
 - `npm run lint` : lance les vérifications disponibles
 - `npm test` : lance les tests backend

@@ -56,11 +56,35 @@ function LoginRoute() {
 }
 
 function RequireAuth() {
-  const { token } = useWorkspace();
+  const { token, user, loading } = useWorkspace();
   if (!token) {
     return <Navigate to="/login" replace />;
   }
+  if (!user) {
+    if (loading) return <DataLoadingState label="Chargement de votre espace…" className="full-screen-loading" />;
+    return <SessionRecoveryState />;
+  }
   return <Outlet />;
+}
+
+function SessionRecoveryState() {
+  const { error, loading, refresh } = useWorkspace();
+  return (
+    <main className="login-shell">
+      <section className="login-card" role="alert">
+        <h1>Connexion momentanément indisponible</h1>
+        <p>{error || "Impossible de charger votre espace pour le moment."}</p>
+        <button
+          className="primary-button"
+          type="button"
+          disabled={loading}
+          onClick={() => void refresh()}
+        >
+          {loading ? "Chargement…" : "Réessayer"}
+        </button>
+      </section>
+    </main>
+  );
 }
 
 function RequireRoles({ allowedRoles, children }) {
@@ -78,8 +102,7 @@ function RequireRoles({ allowedRoles, children }) {
 }
 
 function RequireSetupComplete() {
-  const { user, workspaceSettings, loading } = useWorkspace();
-  if (!user) return loading ? <DataLoadingState label="Chargement de votre espace…" className="full-screen-loading" /> : null;
+  const { user, workspaceSettings } = useWorkspace();
   if (!workspaceSettings.setupCompleted) return <Navigate to="/setup" replace />;
   return <Outlet />;
 }

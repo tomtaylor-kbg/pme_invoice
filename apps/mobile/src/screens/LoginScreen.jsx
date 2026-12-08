@@ -42,7 +42,11 @@ export function LoginScreen({ apiUrl, tokenKey, onLogin }) {
       setError(
         requestError.message.includes("session mobile")
           ? requestError.message
-          : "Nom d’utilisateur ou mot de passe incorrect.",
+          : requestError.status === 401
+            ? "Nom d’utilisateur ou mot de passe incorrect."
+            : requestError.status
+              ? requestError.message
+              : "Impossible de joindre le serveur. Vérifiez votre connexion Internet et réessayez.",
       );
     } finally {
       setLoading(false);

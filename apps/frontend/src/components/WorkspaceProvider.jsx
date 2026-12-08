@@ -239,7 +239,7 @@ export function WorkspaceProvider({ children }) {
   const [user, setUser] = useState(null);
   const [workspaces, setWorkspaces] = useState([]);
   const [currentWorkspace, setCurrentWorkspace] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [isHydrating, setIsHydrating] = useState(false);
   const [dataRefreshVersion, setDataRefreshVersion] = useState(0);
   const [error, setError] = useState("");
@@ -522,8 +522,10 @@ export function WorkspaceProvider({ children }) {
         }
       }
     } catch (err) {
-      setToken("");
-      setUser(null);
+      if (err?.status === 401) {
+        setToken("");
+        setUser(null);
+      }
       setError(normalizeError(err));
     } finally {
       if (!silent) {
