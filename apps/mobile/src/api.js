@@ -33,9 +33,11 @@ export async function request(
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch (error) {
-    throw new Error(
+    const networkError = new Error(
       `Réseau : impossible de joindre ${url}. ${error.message || error}`,
     );
+    networkError.kind = "network";
+    throw networkError;
   }
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -43,6 +45,7 @@ export async function request(
       `API ${response.status} sur ${path} : ${payload.message || "la requête a été refusée"}`,
     );
     error.status = response.status;
+    if (response.status >= 500) error.kind = "service";
     throw error;
   }
   return payload;

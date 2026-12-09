@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Image, Pressable, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { request, setCurrentUserScope, setCurrentWorkspaceId } from "./src/api";
 import * as Notifications from "expo-notifications";
@@ -24,6 +25,54 @@ const TOKEN_KEY = "facturation.mobile.session";
 const THEME_KEY = "facturation.mobile.theme";
 const WORKSPACE_KEY = "facturation.mobile.workspace";
 
+function UnavailableScreen({ kind, onRetry }) {
+  const isNetwork = kind === "network";
+  return (
+    <SafeAreaView style={styles.safe}>
+      <View style={styles.unavailablePage}>
+        <View style={styles.unavailableBrand}>
+          <View style={styles.unavailableBrandMark}>
+            <Image
+              source={require("./assets/ozotoo-icon.png")}
+              style={styles.unavailableBrandImage}
+              resizeMode="contain"
+            />
+          </View>
+          <Text style={styles.unavailableBrandName}>Ozotoo Invoice</Text>
+        </View>
+        <View style={styles.unavailableContent}>
+          <View style={styles.unavailableIcon}>
+            <Ionicons
+              name={isNetwork ? "cloud-offline-outline" : "server-outline"}
+              size={38}
+              color="#2563eb"
+            />
+          </View>
+          <Text style={styles.unavailableEyebrow}>
+            {isNetwork ? "Connexion réseau" : "Service de données"}
+          </Text>
+          <Text style={styles.unavailableTitle}>
+            {isNetwork ? "Vous êtes hors ligne" : "Service temporairement indisponible"}
+          </Text>
+          <Text style={styles.unavailableDescription}>
+            {isNetwork
+              ? "Nous n’arrivons pas à joindre le serveur. Vérifiez votre connexion Internet puis réessayez."
+              : "Le serveur ou la base de données ne répond pas pour le moment. Vos données locales sont conservées."
+            }
+          </Text>
+          <Pressable onPress={onRetry} style={styles.unavailableRetry}>
+            <Ionicons name="refresh-outline" size={19} color="#fff" />
+            <Text style={styles.unavailableRetryText}>Réessayer</Text>
+          </Pressable>
+          <Text style={styles.unavailableHint}>
+            Contactez le support si le problème persiste.
+          </Text>
+        </View>
+      </View>
+    </SafeAreaView>
+  );
+}
+
 function selectWorkspace(user, storedId) {
   const workspaces = Array.isArray(user?.workspaces) ? user.workspaces : [];
   return (
@@ -41,6 +90,7 @@ function AppContent() {
     theme: "light",
     session: null,
     error: "",
+    errorKind: "service",
   });
   const [notificationOrderId, setNotificationOrderId] = useState(null);
   const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
@@ -77,6 +127,7 @@ function AppContent() {
             ...current,
             status: "error",
             error: error.message || "Impossible de vérifier la session.",
+            errorKind: error.kind || (error.status >= 500 ? "service" : "network"),
           }));
         }
       }
@@ -195,20 +246,10 @@ function AppContent() {
           </View>
         </SafeAreaView>
       ) : bootstrap.status === "error" ? (
-        <SafeAreaView style={styles.safe}>
-          <View style={styles.setupInner}>
-            <Text style={styles.title}>Connexion impossible</Text>
-            <Text style={styles.subtitle}>{bootstrap.error}</Text>
-            <Text style={styles.subtitle}>
-              Votre session est conservée. Vérifiez la connexion puis réessayez.
-            </Text>
-            <Pressable
-              onPress={() => setBootstrapAttempt((attempt) => attempt + 1)}
-            >
-              <Text style={styles.subtitle}>Réessayer</Text>
-            </Pressable>
-          </View>
-        </SafeAreaView>
+        <UnavailableScreen
+          kind={bootstrap.errorKind}
+          onRetry={() => setBootstrapAttempt((attempt) => attempt + 1)}
+        />
       ) : !bootstrap.apiUrl ? (
         <SafeAreaView style={styles.safe}>
           <View style={styles.setupInner}>
