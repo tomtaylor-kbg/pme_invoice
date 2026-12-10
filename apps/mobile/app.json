@@ -41,7 +41,11 @@
       ]
     ],
     "updates": {
-      "url": "https://u.expo.dev/11c6a5bd-77eb-45f5-b6c8-e771e82a2953"
+      "enabled": true,
+      "url": "https://u.expo.dev/11c6a5bd-77eb-45f5-b6c8-e771e82a2953",
+      "requestHeaders": {
+        "expo-channel-name": "production"
+      }
     }
   }
 }

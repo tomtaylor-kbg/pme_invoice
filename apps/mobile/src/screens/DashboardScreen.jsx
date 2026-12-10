@@ -62,11 +62,16 @@ export function DashboardScreen({
   }, []);
   const metrics = payload?.metrics || {};
   const receipts = Number(metrics.dailyCollectedAmounts?.[currency] || 0);
+  const deposits = Number(metrics.dailyDepositAmounts?.[currency] || 0);
   const expenses = (payload?.cashDisbursements || [])
-    .filter((record) => (record.currency || "USD") === currency)
+    .filter(
+      (record) =>
+        (record.currency || "USD") === currency &&
+        record.kind !== "external_deposit",
+    )
     .reduce((sum, record) => sum + Number(record.amount || 0), 0);
   const balance = Number(
-    metrics.dailyNetAmounts?.[currency] ?? receipts - expenses,
+    metrics.cashBalance?.[currency] ?? receipts - expenses,
   );
   const todayInvoices = (payload?.recentInvoices || []).filter(
     (invoice) => (invoice.currency || "USD") === currency,
@@ -81,18 +86,22 @@ export function DashboardScreen({
       invoice,
     }));
   const todaysExpenses = (payload?.cashDisbursements || []).filter(
-    (record) => (record.currency || "USD") === currency,
+    (record) =>
+      (record.currency || "USD") === currency &&
+      record.kind !== "external_deposit",
   );
   const cashSummary = useMemo(
     () => [
-      ["Net du jour", balance, styles.cashSummaryBalance],
+      ["Solde du jour", balance, styles.cashSummaryBalance],
       ["Recettes", receipts, styles.cashSummaryIn],
       ["Dépenses", expenses, styles.cashSummaryOut],
+      ["Versements", deposits, styles.cashSummaryOut],
     ],
     [
       balance,
       receipts,
       expenses,
+      deposits,
       styles.cashSummaryBalance,
       styles.cashSummaryIn,
       styles.cashSummaryOut,
@@ -137,9 +146,15 @@ export function DashboardScreen({
           ))}
         </View>
       </View>
-      <View style={styles.cashSummaryCard}>
+      <View style={[styles.cashSummaryCard, { flexWrap: "wrap", gap: 12 }]}>
         {cashSummary.map(([label, amount, amountStyle]) => (
-          <View style={styles.cashSummaryItem} key={label}>
+          <View
+            style={[
+              styles.cashSummaryItem,
+              { flexBasis: "45%", flexGrow: 1 },
+            ]}
+            key={label}
+          >
             <Text style={styles.cashSummaryLabel}>{label}</Text>
             <Text style={[styles.cashSummaryAmount, amountStyle]}>
               {formatAmount(amount, currency)}

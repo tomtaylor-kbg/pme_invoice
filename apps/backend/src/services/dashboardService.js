@@ -29,7 +29,7 @@ async function getDashboardData(prisma, user, workspaceId) {
     prisma.cashDisbursement.findMany({
       where: { workspaceId, ...(canViewAllDisbursements ? {} : { userId: user?.id || "" }), paidAt: { gte: day, lt: nextDay } },
       orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }],
-      select: { id: true, number: true, amount: true, currency: true, beneficiary: true, reason: true, paidAt: true, createdAt: true }
+      select: { id: true, number: true, kind: true, amount: true, currency: true, beneficiary: true, reason: true, paidAt: true, createdAt: true }
     }),
     getDailyReport(prisma, user, now, workspaceId),
     prisma.order?.groupBy
@@ -49,7 +49,7 @@ async function getDashboardData(prisma, user, workspaceId) {
   });
 
   return {
-    metrics: { users, clients, invoices, payments, paidInvoices, overdueInvoices, turnover: Number(totalAmount._sum.total || 0), collectedAmount: Number(collectedAmount._sum.amount || 0), dailyCollectedAmounts, dailyNetAmounts: dailyCash.netTotals || {}, cashBalance, orderStatuses: orderStatusGroups.reduce((result, item) => ({ ...result, [item.status]: item._count._all }), {}) },
+    metrics: { users, clients, invoices, payments, paidInvoices, overdueInvoices, turnover: Number(totalAmount._sum.total || 0), collectedAmount: Number(collectedAmount._sum.amount || 0), dailyCollectedAmounts, dailyNetAmounts: dailyCash.netTotals || {}, dailyDepositAmounts: dailyCash.depositTotals || {}, cashBalance, orderStatuses: orderStatusGroups.reduce((result, item) => ({ ...result, [item.status]: item._count._all }), {}) },
     recentInvoices,
     outstandingInvoices,
     cashDisbursements: cashDisbursements.map(serializeCashDisbursement),

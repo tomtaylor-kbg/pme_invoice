@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
-import { formatAmount, request } from "../api";
+import { formatAmount, listItems, request } from "../api";
 import { ListRow, Loading, SectionTitle } from "../components/Common";
 import { PaginationControls } from "../components/PaginationControls";
-import { listItems } from "../api";
 import { useThemeStyles } from "../styles";
 
 function CashSummary({ daily }) {
   const styles = useThemeStyles();
   const currencies = ["USD", "CDF"];
+  const hasDeposits = Object.values(daily?.depositTotals || {}).some(
+    (amount) => Number(amount || 0) > 0,
+  );
   return (
     <View style={styles.reportCard}>
       <Text style={styles.reportTitle}>Synthèse du jour</Text>
@@ -22,15 +24,23 @@ function CashSummary({ daily }) {
             </Text>
           </View>
           <View style={styles.reportRow}>
-            <Text style={styles.muted}>Sorties</Text>
+            <Text style={styles.muted}>Décaissements</Text>
             <Text style={styles.rowAmount}>
               {formatAmount(daily?.outTotals?.[currency] || 0, currency)}
             </Text>
           </View>
+          {hasDeposits && (
+            <View style={styles.reportRow}>
+              <Text style={styles.muted}>Versements</Text>
+              <Text style={styles.rowAmount}>
+                {formatAmount(daily?.depositTotals?.[currency] || 0, currency)}
+              </Text>
+            </View>
+          )}
           <View style={[styles.reportRow, styles.cashNetRow]}>
-            <Text style={styles.cashNetLabel}>Solde net</Text>
+            <Text style={styles.cashNetLabel}>Solde</Text>
             <Text style={styles.cashNetAmount}>
-              {formatAmount(daily?.netTotals?.[currency] || 0, currency)}
+              {formatAmount(daily?.totals?.[currency] || 0, currency)}
             </Text>
           </View>
         </View>
