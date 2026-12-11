@@ -129,7 +129,7 @@ export function AppRoutes() {
           <Route path="/users" element={<RequireRoles allowedRoles={["admin"]}><UsersPage /></RequireRoles>} />
           <Route path="/invoices" element={<RequireRoles allowedRoles={["admin", "director", "cashier"]}><InvoicesPage /></RequireRoles>} />
           <Route path="/proformas" element={<RequireRoles allowedRoles={["admin"]}><ProformasPage /></RequireRoles>} />
-          <Route path="/delivery-notes" element={<RequireRoles allowedRoles={["admin", "receptionist", "order_manager"]}><DeliveryNotesPage /></RequireRoles>} />
+          <Route path="/delivery-notes" element={<RequireRoles allowedRoles={["admin", "director", "receptionist", "order_manager"]}><DeliveryNotesPage /></RequireRoles>} />
           <Route path="/orders" element={<OrdersPage />} />
           <Route path="/cash-register" element={<RequireRoles allowedRoles={["admin", "director", "accountant", "cashier"]}><CashRegisterPage /></RequireRoles>} />
           <Route path="/cash-reports" element={<RequireRoles allowedRoles={["admin", "director", "accountant", "cashier"]}><CashReportsPage /></RequireRoles>} />

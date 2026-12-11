@@ -474,7 +474,7 @@ export function WorkspaceProvider({ children }) {
       const effectiveUser = { ...me, role: effectiveRole };
       // Le caissier doit pouvoir sélectionner un client lors de la création d'une commande.
       // L'accès à la gestion de la page Clients reste contrôlé séparément par les routes.
-      const canAccessClients = ["admin", "receptionist", "cashier", "order_manager"].includes(effectiveRole);
+      const canAccessClients = ["admin", "director", "receptionist", "cashier", "order_manager"].includes(effectiveRole);
       const [dashboard, clientsPayload, workspaceSettingsPayload] = await Promise.all([
         getDashboard(currentToken),
         canAccessClients ? getClients(currentToken, { page: 1, pageSize: 100 }) : Promise.resolve([]),

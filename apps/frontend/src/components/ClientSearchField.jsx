@@ -5,7 +5,7 @@ function clientLabel(client) {
   return client?.displayName || client?.company || `${client?.firstName || ""} ${client?.lastName || ""}`.trim() || "Client";
 }
 
-export function ClientSearchField({ token, value, onChange, clients = [], status = "all", clientType = "all", label = "Client", allowManual = false, manualValue = "", onManualChange = () => {} }) {
+export function ClientSearchField({ token, value, onChange, clients = [], status = "all", clientType = "all", label = "Client", allowManual = false, manualValue = "", onManualChange = () => {}, hidePlaceholder = false }) {
   const selectedClient = clients.find((client) => client.id === value);
   const [query, setQuery] = useState(() => selectedClient ? clientLabel(selectedClient) : manualValue);
   const [results, setResults] = useState(selectedClient ? [selectedClient] : []);
@@ -59,7 +59,7 @@ export function ClientSearchField({ token, value, onChange, clients = [], status
       required={!value}
       value={query}
       onChange={(event) => { setQuery(event.target.value); onChange(""); if (allowManual) onManualChange(event.target.value); }}
-      placeholder="Rechercher par nom ou société"
+      {...(!hidePlaceholder ? { placeholder: "Rechercher par nom ou société" } : {})}
       autoComplete="off"
     />
     {loading && <small className="overlay-hint">Recherche…</small>}

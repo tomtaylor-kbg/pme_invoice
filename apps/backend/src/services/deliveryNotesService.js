@@ -5,6 +5,53 @@ const { createInvoice } = require("./invoicesService");
 
 const DELIVERY_CURRENCIES = new Set(["USD", "CDF"]);
 
+function buildDeliveryNoteNumber(issueDate, sequence) {
+  return `BL-${issueDate.getUTCFullYear()}-${String(sequence).padStart(4, "0")}`;
+}
+
+async function getMaxExistingSequence(prisma, workspaceId, year) {
+  const prefix = `BL-${year}-`;
+  const notes = await prisma.deliveryNote.findMany({
+    where: { workspaceId, number: { startsWith: prefix } },
+    select: { number: true }
+  });
+  return notes.reduce((max, note) => {
+    const match = note.number.match(/^BL-(\d{4})-(\d+)$/);
+    return match && Number(match[1]) === year ? Math.max(max, Number(match[2])) : max;
+  }, 0);
+}
+
+async function previewNextDeliveryNoteNumber(prisma, workspaceId, data = {}) {
+  const issueDate = data.issueDate ? new Date(data.issueDate) : new Date();
+  const year = issueDate.getUTCFullYear();
+  const [counter, maxExistingSequence] = await Promise.all([
+    prisma.deliveryNoteCounter.findUnique({ where: { workspaceId_year: { workspaceId, year } } }),
+    getMaxExistingSequence(prisma, workspaceId, year)
+  ]);
+  return buildDeliveryNoteNumber(issueDate, Math.max(counter?.currentSequence || 0, maxExistingSequence) + 1);
+}
+
+async function nextDeliveryNoteNumber(tx, workspaceId, issueDate) {
+  const year = issueDate.getUTCFullYear();
+  const where = { workspaceId_year: { workspaceId, year } };
+  const maxExistingSequence = await getMaxExistingSequence(tx, workspaceId, year);
+  const currentCounter = await tx.deliveryNoteCounter.findUnique({ where });
+  let counter;
+  if (currentCounter) {
+    counter = await tx.deliveryNoteCounter.update({
+      where,
+      data: { currentSequence: { increment: Math.max(1, maxExistingSequence - currentCounter.currentSequence + 1) } }
+    });
+  } else {
+    counter = await tx.deliveryNoteCounter.upsert({
+      where,
+      create: { workspaceId, year, currentSequence: maxExistingSequence + 1 },
+      update: { currentSequence: { increment: 1 } }
+    });
+  }
+  return buildDeliveryNoteNumber(issueDate, counter.currentSequence);
+}
+
 function serializeDeliveryNote(note) {
   const customer = note.client || (note.customerName || note.customerCompany || note.customerEmail || note.customerPhone || note.customerAddress
     ? { id: null, firstName: note.customerName || "", lastName: null, displayName: note.customerName || note.customerCompany || "", company: note.customerCompany || null, email: note.customerEmail || "", phone: note.customerPhone || null, address: note.customerAddress || null, isPunctual: true }
@@ -54,10 +101,11 @@ async function createDeliveryNote(prisma, data, userId, workspaceId) {
   };
   if (!data.clientId && !customer.customerName && !customer.customerCompany && !customer.customerEmail && !customer.customerPhone && !customer.customerAddress) throw new Error("Un client ou des informations de client ponctuel sont obligatoires.");
   const note = await prisma.$transaction(async (tx) => {
+    const number = await nextDeliveryNoteNumber(tx, workspaceId, issueDate);
     return tx.deliveryNote.create({
       data: {
         workspaceId,
-        number: String(data.number || "").trim(),
+        number,
         clientId: data.clientId,
         ...customer,
         userId: userId || null,
@@ -119,4 +167,4 @@ async function convertDeliveryNote(prisma, id, userId, workspaceId) {
   return invoice;
 }
 
-module.exports = { listDeliveryNotes, createDeliveryNote, updateDeliveryNote, deleteDeliveryNote, convertDeliveryNote };
+module.exports = { listDeliveryNotes, previewNextDeliveryNoteNumber, createDeliveryNote, updateDeliveryNote, deleteDeliveryNote, convertDeliveryNote };

@@ -173,6 +173,14 @@ export function convertProforma(token, id) {
 }
 
 export function getDeliveryNotes(token) { return request("/api/delivery-notes", { token }); }
+export function getDeliveryNoteNextNumber(token, params = {}) {
+  const query = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && String(value).trim() !== "") query.set(key, String(value));
+  });
+  const suffix = query.toString() ? `?${query}` : "";
+  return request(`/api/delivery-notes/next-number${suffix}`, { token });
+}
 export function createDeliveryNote(token, data) { return request("/api/delivery-notes", { token, method: "POST", body: data }); }
 export function updateDeliveryNote(token, id, data) { return request(`/api/delivery-notes/${id}`, { token, method: "PATCH", body: data }); }
 export function deleteDeliveryNote(token, id) { return request(`/api/delivery-notes/${id}`, { token, method: "DELETE" }); }
