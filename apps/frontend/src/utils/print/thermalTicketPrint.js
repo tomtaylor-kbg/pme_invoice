@@ -6,6 +6,7 @@ import {
   invoiceLineTotal,
   invoiceLinesTotal,
   invoicePaymentTotal,
+  invoicePaymentStatusLabel,
   paymentMethodLabel
 } from "../formatters.js";
 import { formatWorkspaceAddress, formatWorkspaceContact } from "./invoicePrintShared.js";
@@ -44,6 +45,11 @@ export function buildThermalTicketHtml({ kind = "invoice", document: source = {}
   const totalTTC = isVatActive ? totalHT * (1 + taxRate / 100) : totalHT;
   const paid = isOrder ? 0 : Number(source?.amountPaid ?? invoicePaymentTotal(source?.payments || []));
   const balanceDue = isOrder ? 0 : Math.max(0, Number(source?.balanceDue ?? totalTTC - paid));
+  const paymentStatus = isOrder ? "" : invoicePaymentStatusLabel({
+    ...source,
+    total: Number(source?.total ?? totalTTC),
+    amountPaid: paid
+  });
   const showPaymentNotice = isOrder && source?.status === "pending" && source?.paymentStatus !== "paid";
   const filename = escapeHtml(`${title} ${source?.number || "ticket"}`.replace(/[<>:"/\\|?*\u0000-\u001F]/g, "-"));
 
@@ -139,7 +145,8 @@ export function buildThermalTicketHtml({ kind = "invoice", document: source = {}
         <div class="divider"></div>
         <section class="payment-state">
           <div class="total-row"><span>Payé</span><strong>${escapeHtml(formatMoney(paid, currency))}</strong></div>
-          <div class="total-row"><span>${balanceDue ? "Reste à payer" : "Statut"}</span><strong>${balanceDue ? escapeHtml(formatMoney(balanceDue, currency)) : "Réglée"}</strong></div>
+          ${balanceDue ? `<div class="total-row"><span>Reste à payer</span><strong>${escapeHtml(formatMoney(balanceDue, currency))}</strong></div>` : ""}
+          <div class="total-row"><span>Statut</span><strong>${escapeHtml(paymentStatus)}</strong></div>
           ${(source?.payments || []).length ? `<div class="payment-list small">${source.payments.map((payment) => `<div>${escapeHtml(formatISODate(payment.paidAt))} · ${escapeHtml(paymentMethodLabel(payment.method))} · ${escapeHtml(formatMoney(payment.amount, currency))}</div>`).join("")}</div>` : ""}
         </section>
       `}

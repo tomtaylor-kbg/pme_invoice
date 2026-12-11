@@ -28,6 +28,49 @@ test("le ticket thermique facture conserve les lignes, TVA et paiements", () => 
   assert.doesNotMatch(html, /Note hors ticket|RCCM-01|RAWBANK-01|Signature et sceau/);
 });
 
+test("le ticket thermique facture affiche le statut conforme au montant payé", () => {
+  const unpaidHtml = buildThermalTicketHtml({
+    kind: "invoice",
+    document: {
+      number: "2026-12-0040",
+      issueDate: "2026-12-11",
+      currency: "USD",
+      total: 0,
+      amountPaid: 0,
+      lines: []
+    }
+  });
+  assert.match(unpaidHtml, /<span>Statut<\/span><strong>Impayée<\/strong>/);
+
+  const paidHtml = buildThermalTicketHtml({
+    kind: "invoice",
+    document: {
+      number: "2026-12-0041",
+      issueDate: "2026-12-11",
+      currency: "USD",
+      total: 100,
+      amountPaid: 100,
+      lines: [{ description: "Prestation", quantity: 1, unitPrice: 100 }]
+    }
+  });
+  assert.match(paidHtml, /<span>Statut<\/span><strong>Payée<\/strong>/);
+
+  const partialHtml = buildThermalTicketHtml({
+    kind: "invoice",
+    document: {
+      number: "2026-12-0042",
+      issueDate: "2026-12-11",
+      currency: "USD",
+      total: 100,
+      amountPaid: 25,
+      balanceDue: 75,
+      lines: [{ description: "Prestation", quantity: 1, unitPrice: 100 }]
+    }
+  });
+  assert.match(partialHtml, /<span>Reste à payer<\/span><strong>[^<]*75/);
+  assert.match(partialHtml, /<span>Statut<\/span><strong>Acompte<\/strong>/);
+});
+
 test("le ticket thermique commande utilise les mêmes sections que le ticket facture", () => {
   const html = buildThermalTicketHtml({
     kind: "order",
