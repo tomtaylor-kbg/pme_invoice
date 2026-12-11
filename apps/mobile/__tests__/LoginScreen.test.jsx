@@ -11,6 +11,7 @@ jest.mock("../src/storage", () => ({
 }));
 
 jest.mock("../src/styles", () => ({
+  useTheme: () => ({ theme: "light" }),
   useThemeStyles: () => ({}),
 }));
 

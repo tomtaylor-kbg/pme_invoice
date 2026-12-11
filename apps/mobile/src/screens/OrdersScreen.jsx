@@ -9,7 +9,7 @@ import {
 import { listItems, request, formatAmount } from "../api";
 import { ListRow, Loading, SectionTitle } from "../components/Common";
 import { PaginationControls } from "../components/PaginationControls";
-import { useThemeStyles } from "../styles";
+import { useTheme, useThemeStyles } from "../styles";
 
 const statusLabels = {
   pending: "En attente d’encaissement",
@@ -23,18 +23,30 @@ const statusLabels = {
   invoiced: "Facturée",
 };
 const PAGE_SIZE = 10;
-function statusColor(status) {
+function statusColor(status, isDark) {
+  const colors = isDark
+    ? {
+        pending: "#fbbf24",
+        ready: "#60a5fa",
+        assigned: "#fbbf24",
+        processing: "#60a5fa",
+        blocked: "#fca5a5",
+        completed: "#86efac",
+        delivered: "#86efac",
+        invoiced: "#c4b5fd",
+      }
+    : {
+        pending: "#b45309",
+        ready: "#2563eb",
+        assigned: "#b45309",
+        processing: "#2563eb",
+        blocked: "#b42318",
+        completed: "#15803d",
+        delivered: "#15803d",
+        invoiced: "#7c3aed",
+      };
   return (
-    {
-      pending: "#b45309",
-      ready: "#2563eb",
-      assigned: "#b45309",
-      processing: "#2563eb",
-      blocked: "#b42318",
-      completed: "#15803d",
-      delivered: "#15803d",
-      invoiced: "#7c3aed",
-    }[status] || "#64748b"
+    colors[status] || (isDark ? "#94a3b8" : "#64748b")
   );
 }
 function elapsedLabel(value, referenceTime) {
@@ -51,6 +63,7 @@ function elapsedLabel(value, referenceTime) {
 
 export function OrdersScreen({ apiUrl, token, onOrderPress, syncKey = 0 }) {
   const styles = useThemeStyles();
+  const { theme } = useTheme();
   const [items, setItems] = useState([]);
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState(null);
@@ -123,7 +136,7 @@ export function OrdersScreen({ apiUrl, token, onOrderPress, syncKey = 0 }) {
                 <Text
                   style={[
                     styles.orderStatus,
-                    { color: statusColor(order.status) },
+                    { color: statusColor(order.status, theme === "dark") },
                   ]}
                 >
                   {statusLabels[order.status] || order.status}

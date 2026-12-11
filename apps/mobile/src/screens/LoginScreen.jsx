@@ -13,10 +13,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { request } from "../api";
 import { setStoredValue } from "../storage";
-import { useThemeStyles } from "../styles";
+import { useTheme, useThemeStyles } from "../styles";
 
 export function LoginScreen({ apiUrl, tokenKey, onLogin }) {
   const styles = useThemeStyles();
+  const { theme } = useTheme();
   const scrollRef = useRef(null);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -90,7 +91,7 @@ export function LoginScreen({ apiUrl, tokenKey, onLogin }) {
                   <Ionicons
                     name="alert-circle-outline"
                     size={15}
-                    color="#b42318"
+                    color={theme === "dark" ? "#fca5a5" : "#b42318"}
                   />
                   <Text style={styles.loginErrorText}>{error}</Text>
                 </View>
@@ -137,7 +138,7 @@ export function LoginScreen({ apiUrl, tokenKey, onLogin }) {
                   <Ionicons
                     name={passwordVisible ? "eye-off-outline" : "eye-outline"}
                     size={20}
-                    color="#64716c"
+                    color={theme === "dark" ? "#cbd5e1" : "#64716c"}
                   />
                 </Pressable>
               </View>

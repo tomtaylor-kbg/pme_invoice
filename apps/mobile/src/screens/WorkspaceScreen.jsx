@@ -23,6 +23,7 @@ import { DashboardScreen } from "./DashboardScreen";
 import { OrdersDashboardScreen } from "./OrdersDashboardScreen";
 import { InvoiceDetailScreen } from "./InvoiceDetailScreen";
 import { UserSettingsModal } from "../components/UserSettingsModal";
+import { UserProfileModal } from "../components/UserProfileModal";
 import { useThemeStyles } from "../styles";
 import { listItems, request } from "../api";
 import { notifyLocalOrderBadge } from "../notifications";
@@ -53,6 +54,7 @@ export function WorkspaceScreen({
   const insets = useSafeAreaInsets();
   const [route, setRoute] = useState({ type: "tab", view: "dashboard" });
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [orderBadgeCount, setOrderBadgeCount] = useState(0);
@@ -165,16 +167,6 @@ export function WorkspaceScreen({
           style: "destructive",
           onPress: () => BackHandler.exitApp(),
         },
-      ],
-    );
-  }
-  function confirmLogout() {
-    Alert.alert(
-      "Déconnexion ?",
-      "Voulez-vous fermer votre session sur cet appareil ?",
-      [
-        { text: "Non", style: "cancel" },
-        { text: "Oui", style: "destructive", onPress: onLogout },
       ],
     );
   }
@@ -300,11 +292,9 @@ export function WorkspaceScreen({
         <View style={styles.workspaceHeader}>
           <View>
             <Text style={styles.workspaceTitle}>{title}</Text>
-            <Text style={styles.muted}>
-              {route.type === "tab"
-                ? `Bonjour ${user?.name || user?.username}`
-                : "Informations complètes"}
-            </Text>
+            {route.type !== "tab" ? (
+              <Text style={styles.muted}>Informations complètes</Text>
+            ) : null}
             {currentWorkspace ? (
               <Pressable
                 onPress={() => workspaces.length > 1 && setWorkspaceOpen(true)}
@@ -318,6 +308,18 @@ export function WorkspaceScreen({
           </View>
           <View style={styles.headerActions}>
             <Pressable
+              onPress={() => setProfileOpen(true)}
+              style={styles.profileButton}
+              accessibilityRole="button"
+              accessibilityLabel="Ouvrir mon profil"
+            >
+              <Ionicons
+                name="person-circle-outline"
+                size={23}
+                color={theme === "dark" ? "#93c5fd" : "#2563eb"}
+              />
+            </Pressable>
+            <Pressable
               onPress={() => setSettingsOpen(true)}
               style={styles.settingsButton}
               accessibilityLabel="Ouvrir les paramètres utilisateur"
@@ -326,18 +328,6 @@ export function WorkspaceScreen({
                 name="settings-outline"
                 size={21}
                 color={theme === "dark" ? "#93c5fd" : "#2563eb"}
-              />
-            </Pressable>
-            <Pressable
-              onPress={confirmLogout}
-              style={styles.iconButton}
-              accessibilityRole="button"
-              accessibilityLabel="Se déconnecter"
-            >
-              <Ionicons
-                name="log-out-outline"
-                size={22}
-                color={theme === "dark" ? "#fca5a5" : "#b42318"}
               />
             </Pressable>
           </View>
@@ -468,7 +458,6 @@ export function WorkspaceScreen({
           visible={settingsOpen}
           apiUrl={apiUrl}
           token={token}
-          user={user}
           theme={theme}
           onThemeChange={onThemeChange}
           onUserChange={onUserChange}
@@ -476,6 +465,14 @@ export function WorkspaceScreen({
           appVersion={appVersion}
           onLogout={onLogout}
           onClose={() => setSettingsOpen(false)}
+        />
+        <UserProfileModal
+          visible={profileOpen}
+          apiUrl={apiUrl}
+          token={token}
+          user={user}
+          onUserChange={onUserChange}
+          onClose={() => setProfileOpen(false)}
         />
       </View>
     </SafeAreaView>

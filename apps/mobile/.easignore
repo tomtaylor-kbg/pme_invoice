@@ -3,6 +3,7 @@ node_modules
 dist
 *.log
 .env*
+android/
 
 # Firebase Android configuration is local and must be uploaded to EAS
 # for the native build, but must never be committed to Git.

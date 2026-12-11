@@ -9,7 +9,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { cacheKey, listItems, request } from "../api";
 import { ListRow, Loading, SectionTitle } from "../components/Common";
-import { useThemeStyles } from "../styles";
+import { useTheme, useThemeStyles } from "../styles";
 import { getCachedJson, setCachedJson } from "../storage";
 
 const makeCacheKey = typeof cacheKey === "function" ? cacheKey : (path) => path;
@@ -68,22 +68,34 @@ function elapsedLabel(value) {
     ? `il y a ${hours} h`
     : `il y a ${Math.floor(hours / 24)} j`;
 }
-function statusColor(status) {
+function statusColor(status, isDark) {
+  const colors = isDark
+    ? {
+        pending: "#fbbf24",
+        ready: "#60a5fa",
+        assigned: "#fbbf24",
+        processing: "#60a5fa",
+        blocked: "#fca5a5",
+        completed: "#86efac",
+        delivered: "#86efac",
+        invoiced: "#c4b5fd",
+      }
+    : {
+        pending: "#b45309",
+        ready: "#2563eb",
+        assigned: "#b45309",
+        processing: "#2563eb",
+        blocked: "#b42318",
+        completed: "#15803d",
+        delivered: "#15803d",
+        invoiced: "#7c3aed",
+      };
   return (
-    {
-      pending: "#b45309",
-      ready: "#2563eb",
-      assigned: "#b45309",
-      processing: "#2563eb",
-      blocked: "#b42318",
-      completed: "#15803d",
-      delivered: "#15803d",
-      invoiced: "#7c3aed",
-    }[status] || "#64748b"
+    colors[status] || (isDark ? "#94a3b8" : "#64748b")
   );
 }
 
-function TaskList({ items, styles, onOrderPress, empty }) {
+function TaskList({ items, styles, onOrderPress, empty, isDark }) {
   if (!items.length) return <Text style={styles.muted}>{empty}</Text>;
   return items.map((order) => (
     <ListRow
@@ -97,7 +109,10 @@ function TaskList({ items, styles, onOrderPress, empty }) {
       }
       right={
         <Text
-          style={[styles.orderStatus, { color: statusColor(order.status) }]}
+          style={[
+            styles.orderStatus,
+            { color: statusColor(order.status, isDark) },
+          ]}
         >
           {statusLabels[order.status] || order.status}
         </Text>
@@ -115,6 +130,8 @@ export function OrdersDashboardScreen({
   syncKey = 0,
 }) {
   const styles = useThemeStyles();
+  const { theme } = useTheme();
+  const isDark = theme === "dark";
   const [items, setItems] = useState([]);
   const [assignedItems, setAssignedItems] = useState([]);
   const [historyItems, setHistoryItems] = useState([]);
@@ -230,7 +247,11 @@ export function OrdersDashboardScreen({
           accessibilityRole="button"
           accessibilityLabel="Actualiser les commandes"
         >
-          <Ionicons name="refresh-outline" size={22} color="#2563eb" />
+          <Ionicons
+            name="refresh-outline"
+            size={22}
+            color={isDark ? "#60a5fa" : "#2563eb"}
+          />
         </Pressable>
       </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -239,7 +260,10 @@ export function OrdersDashboardScreen({
           <View style={styles.dashboardSectionHeader}>
             <SectionTitle title="Nouvelles affectations" />
             <Text
-              style={[styles.orderStatus, { color: statusColor("assigned") }]}
+              style={[
+                styles.orderStatus,
+                { color: statusColor("assigned", isDark) },
+              ]}
             >
               {assignedItems.length}
             </Text>
@@ -257,7 +281,7 @@ export function OrdersDashboardScreen({
                   <Text
                     style={[
                       styles.orderStatus,
-                      { color: statusColor("assigned") },
+                      { color: statusColor("assigned", isDark) },
                     ]}
                   >
                     À démarrer
@@ -306,6 +330,7 @@ export function OrdersDashboardScreen({
           styles={styles}
           onOrderPress={onOrderPress}
           empty="Aucune commande pour ce filtre."
+          isDark={isDark}
         />
       </View>
       {pageCount > 1 ? (
@@ -323,7 +348,11 @@ export function OrdersDashboardScreen({
             }}
             accessibilityLabel="Page précédente"
           >
-            <Ionicons name="chevron-back" size={18} color="#2563eb" />
+            <Ionicons
+              name="chevron-back"
+              size={18}
+              color={isDark ? "#60a5fa" : "#2563eb"}
+            />
           </Pressable>
           <Text style={styles.paginationLabel}>
             Page {page} / {pageCount}
@@ -341,7 +370,11 @@ export function OrdersDashboardScreen({
             }}
             accessibilityLabel="Page suivante"
           >
-            <Ionicons name="chevron-forward" size={18} color="#2563eb" />
+            <Ionicons
+              name="chevron-forward"
+              size={18}
+              color={isDark ? "#60a5fa" : "#2563eb"}
+            />
           </Pressable>
         </View>
       ) : null}
@@ -366,6 +399,7 @@ export function OrdersDashboardScreen({
                 styles={styles}
                 onOrderPress={onOrderPress}
                 empty="Aucune tâche terminée les jours précédents."
+                isDark={isDark}
               />
             )}
           </View>

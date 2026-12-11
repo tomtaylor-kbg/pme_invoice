@@ -1,11 +1,15 @@
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { formatAmount } from "../api";
-import { useThemeStyles } from "../styles";
+import { useTheme, useThemeStyles } from "../styles";
 export function Loading() {
   const styles = useThemeStyles();
+  const { theme } = useTheme();
   return (
     <View style={styles.loading}>
-      <ActivityIndicator size="large" color="#2563eb" />
+      <ActivityIndicator
+        size="large"
+        color={theme === "dark" ? "#60a5fa" : "#2563eb"}
+      />
     </View>
   );
 }

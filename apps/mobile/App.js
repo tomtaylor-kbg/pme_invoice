@@ -1,5 +1,14 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Image, Pressable, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  AppState,
+  Image,
+  Pressable,
+  StatusBar,
+  Text,
+  View,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { request, setCurrentUserScope, setCurrentWorkspaceId } from "./src/api";
@@ -95,6 +104,11 @@ function AppContent() {
   const [notificationOrderId, setNotificationOrderId] = useState(null);
   const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
 
+  function retryBootstrap() {
+    setBootstrap((current) => ({ ...current, status: "loading" }));
+    setBootstrapAttempt((attempt) => attempt + 1);
+  }
+
   useEffect(() => {
     let active = true;
     async function restoreSession() {
@@ -138,6 +152,14 @@ function AppContent() {
       active = false;
     };
   }, [bootstrapAttempt]);
+
+  useEffect(() => {
+    if (bootstrap.status !== "error") return undefined;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") retryBootstrap();
+    });
+    return () => subscription.remove();
+  }, [bootstrap.status]);
 
   useEffect(() => {
     if (!bootstrap.session || !bootstrap.apiUrl) return undefined;
@@ -239,6 +261,10 @@ function AppContent() {
 
   return (
     <ThemeProvider theme={bootstrap.theme}>
+      <StatusBar
+        barStyle={bootstrap.theme === "dark" ? "light-content" : "dark-content"}
+        backgroundColor={bootstrap.theme === "dark" ? "#111827" : "#f3f5f2"}
+      />
       {bootstrap.status === "loading" ? (
         <SafeAreaView style={styles.safe}>
           <View style={styles.loading}>
@@ -248,7 +274,7 @@ function AppContent() {
       ) : bootstrap.status === "error" ? (
         <UnavailableScreen
           kind={bootstrap.errorKind}
-          onRetry={() => setBootstrapAttempt((attempt) => attempt + 1)}
+          onRetry={retryBootstrap}
         />
       ) : !bootstrap.apiUrl ? (
         <SafeAreaView style={styles.safe}>

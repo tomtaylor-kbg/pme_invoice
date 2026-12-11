@@ -5,7 +5,6 @@ import {
   Pressable,
   ScrollView,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import * as Notifications from "expo-notifications";
@@ -21,7 +20,6 @@ export function UserSettingsModal({
   visible,
   apiUrl,
   token,
-  user,
   theme,
   onThemeChange,
   onUserChange,
@@ -31,20 +29,12 @@ export function UserSettingsModal({
   appVersion = "1.0.0",
 }) {
   const styles = useThemeStyles();
-  const [name, setName] = useState(user?.name || "");
-  const [email, setEmail] = useState(user?.email || "");
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
   const [status, setStatus] = useState("");
   const [notificationStatus, setNotificationStatus] = useState("Vérification…");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!visible) return;
-    setName(user?.name || "");
-    setEmail(user?.email || "");
-    setCurrentPassword("");
-    setNewPassword("");
     setStatus("");
     Notifications.getPermissionsAsync()
       .then((permission) =>
@@ -57,33 +47,7 @@ export function UserSettingsModal({
         ),
       )
       .catch(() => setNotificationStatus("Indisponibles"));
-  }, [visible, user]);
-
-  async function saveProfile() {
-    if (newPassword && !currentPassword)
-      return setStatus("Saisissez votre mot de passe actuel pour le modifier.");
-    setSaving(true);
-    setStatus("");
-    try {
-      const updated = await request(apiUrl, "/api/auth/me", {
-        method: "PATCH",
-        token,
-        body: {
-          name,
-          email,
-          ...(newPassword ? { currentPassword, newPassword } : {}),
-        },
-      });
-      onUserChange?.(updated);
-      setCurrentPassword("");
-      setNewPassword("");
-      setStatus("Profil enregistré.");
-    } catch (error) {
-      setStatus(error.message);
-    } finally {
-      setSaving(false);
-    }
-  }
+  }, [visible]);
 
   function confirmLogout() {
     Alert.alert(
@@ -179,53 +143,6 @@ export function UserSettingsModal({
                 <Text style={styles.settingsCloseText}>×</Text>
               </Pressable>
             </View>
-            <Text style={styles.eyebrow}>Mon compte</Text>
-            <Text style={styles.modalTitle}>Paramètres utilisateur</Text>
-            <Text style={styles.modalDescription}>
-              Connecté en tant que {user?.username || "utilisateur"} ·{" "}
-              {user?.role || "membre"}
-            </Text>
-
-            <Text style={styles.settingsSectionTitle}>Profil</Text>
-            <Text style={styles.settingsLabel}>Nom</Text>
-            <TextInput
-              value={name}
-              onChangeText={setName}
-              style={styles.input}
-            />
-            <Text style={styles.settingsLabel}>E-mail</Text>
-            <TextInput
-              value={email}
-              onChangeText={setEmail}
-              autoCapitalize="none"
-              keyboardType="email-address"
-              style={styles.input}
-            />
-            <Text style={styles.settingsLabel}>Mot de passe actuel</Text>
-            <TextInput
-              value={currentPassword}
-              onChangeText={setCurrentPassword}
-              secureTextEntry
-              style={styles.input}
-              placeholder="Saisir le mot de passe actuel"
-            />
-            <Text style={styles.settingsLabel}>Nouveau mot de passe</Text>
-            <TextInput
-              value={newPassword}
-              onChangeText={setNewPassword}
-              secureTextEntry
-              style={styles.input}
-              placeholder="Saisir le nouveau mot de passe"
-            />
-            <Pressable
-              onPress={saveProfile}
-              disabled={saving}
-              style={styles.primary}
-            >
-              <Text style={styles.primaryText}>
-                {saving ? "Enregistrement…" : "Enregistrer le profil"}
-              </Text>
-            </Pressable>
 
             <Text style={styles.settingsSectionTitle}>Apparence</Text>
             <View style={styles.themeChoices}>
