@@ -348,9 +348,10 @@ export function InvoicesPage() {
               </div>
             </div>
 
-            {isHydrating ? <DataLoadingState label="Chargement des factures…" className="page-loading-state" /> : filteredInvoices.length > 0 ? <div className="panel entity-list-panel"><Table className="entity-list-table invoices-table" columns={["Facture / Client", "Date", "Statut", "Paiement", "Total", "Encaissé", "Reste dû", "Actions"]} rows={filteredInvoices.map((invoice) => [
+            {isHydrating ? <DataLoadingState label="Chargement des factures…" className="page-loading-state" /> : filteredInvoices.length > 0 ? <div className="panel entity-list-panel"><Table className="entity-list-table invoices-table" columns={["Facture / Client", "Date", "Créateur·trice", "Statut", "Paiement", "Total", "Encaissé", "Reste dû", "Actions"]} rows={filteredInvoices.map((invoice) => [
               <div className="table-primary-cell"><strong>{invoiceDisplayLabel(invoice)}</strong><small>{invoice.client?.clientType === "company" ? invoice.client.company : [invoice.client?.firstName, invoice.client?.lastName].filter(Boolean).join(" ") || invoice.client?.company || "Client"}</small>{(invoice.deliveryNotes || []).map((note) => <small key={note.id} className="document-link-label">BL lié : {note.number}</small>)}</div>,
               formatDate(invoice.issueDate),
+              invoice.creator?.name || invoice.creator?.email || "—",
               <span className={`badge ${invoiceListStatus(invoice)}`}>{invoicePaymentStatusLabel(invoice)}</span>,
               invoice.payments?.length ? `${invoice.payments.length} paiement${invoice.payments.length > 1 ? "s" : ""}` : "Aucun paiement",
               <strong>{money(invoice.total, invoice.currency)}</strong>,
