@@ -98,6 +98,14 @@ export function InvoicesPage() {
   const editingPayment = paymentRows.find((payment) => payment.id === editor.id);
   const paymentMaximum = paymentBalance + Number(editingPayment?.amount || 0);
 
+  function keepInvoiceActionMenuExclusive(event) {
+    const openedMenu = event.currentTarget;
+    if (!openedMenu.open) return;
+    document.querySelectorAll(".invoice-actions-menu[open]").forEach((menu) => {
+      if (menu !== openedMenu) menu.open = false;
+    });
+  }
+
   function requestInvoiceAction(invoice) {
     const protectedInvoice = invoiceSettlementStatus(invoice) === "paid" || ["sent", "overdue"].includes(invoice.status);
     if (invoice.status === "cancelled") return;
@@ -232,17 +240,23 @@ export function InvoicesPage() {
     previewWindow.focus();
   }
 
-  function printThermalTicket(invoice) {
+  async function printThermalTicket(invoice) {
     const printWindow = window.open("", "_blank", "width=420,height=800");
     if (!printWindow) {
       notifyError("Impression impossible", "Autorisez les fenêtres contextuelles pour imprimer le ticket.");
       return;
     }
 
+    const detailedInvoice = await loadInvoiceDetails(invoice);
+    if (!detailedInvoice) {
+      printWindow.close();
+      return;
+    }
+
     printWindow.document.open();
     printWindow.document.write(buildThermalInvoiceHtml({
-      invoice,
-      client: invoice.client,
+      invoice: detailedInvoice,
+      client: detailedInvoice.client,
       settings: workspaceSettings
     }));
     printWindow.document.close();
@@ -342,7 +356,7 @@ export function InvoicesPage() {
               <strong>{money(invoice.total, invoice.currency)}</strong>,
               money(invoice.amountPaid ?? 0, invoice.currency),
               money(invoice.balanceDue ?? invoice.total ?? 0, invoice.currency),
-              <div className="table-row-actions invoice-table-actions"><TableAction icon="open" label="Ouvrir" onClick={() => openInvoicePdf(invoice)} />{canManageInvoices && <details className="invoice-actions-menu"><summary aria-label={`Autres actions pour ${invoiceDisplayLabel(invoice)}`} title="Autres actions">⋯</summary><div className="invoice-actions-popover">{invoice.status !== "cancelled" && invoiceSettlementStatus(invoice) !== "paid" && <button type="button" onClick={() => beginEditInvoice(invoice)}>Modifier</button>}<button type="button" onClick={() => beginManagePayments(invoice)}>Paiements</button><button type="button" onClick={() => printThermalTicket(invoice)}>Ticket</button>{canDeleteRecords && invoice.status !== "cancelled" && <button type="button" className="danger" onClick={() => requestInvoiceAction(invoice)}>{invoiceSettlementStatus(invoice) === "paid" || ["sent", "overdue"].includes(invoice.status) ? "Annuler la facture" : "Supprimer la facture"}</button>}</div></details>}</div>
+              <div className="table-row-actions invoice-table-actions"><TableAction icon="open" label="Ouvrir" onClick={() => openInvoicePdf(invoice)} />{canManageInvoices && <details className="invoice-actions-menu" onToggle={keepInvoiceActionMenuExclusive}><summary aria-label={`Autres actions pour ${invoiceDisplayLabel(invoice)}`} title="Autres actions">⋯</summary><div className="invoice-actions-popover">{invoice.status !== "cancelled" && invoiceSettlementStatus(invoice) !== "paid" && <button type="button" onClick={() => beginEditInvoice(invoice)}>Modifier</button>}<button type="button" onClick={() => beginManagePayments(invoice)}>Paiements</button><button type="button" onClick={() => printThermalTicket(invoice)}>Imprimer ticket</button>{canDeleteRecords && invoice.status !== "cancelled" && <button type="button" className="danger" onClick={() => requestInvoiceAction(invoice)}>{invoiceSettlementStatus(invoice) === "paid" || ["sent", "overdue"].includes(invoice.status) ? "Annuler la facture" : "Supprimer la facture"}</button>}</div></details>}</div>
             ])} /></div> : <div className="empty-card-state">Aucune facture ne correspond à vos critères.</div>}
         </section>
       </div>

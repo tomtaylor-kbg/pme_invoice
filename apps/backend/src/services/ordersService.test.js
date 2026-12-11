@@ -134,6 +134,7 @@ test("une commande encaissée peut encore être affectée à un opérateur", asy
   const prisma = {
     order: { findUnique: async () => existing, findFirst: async () => existing },
     user: { findFirst: async () => ({ id: "operator-2" }) },
+    pushToken: { findMany: async () => [] },
     $transaction: async (callback) => callback(tx)
   };
 

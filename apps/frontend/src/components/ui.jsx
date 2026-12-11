@@ -225,16 +225,19 @@ const tableActionPaths = {
   print: <><path d="M6 9V4h12v5" /><path d="M6 17H4a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2" /><path d="M6 14h12v6H6z" /></>,
   invoice: <><path d="M6 3h9l4 4v14H6z" /><path d="M14 3v5h5M9 12h7M9 16h5" /></>,
   payments: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M7 15h3" /></>,
+  cash: <><rect x="3" y="6" width="18" height="12" rx="2" /><circle cx="12" cy="12" r="3" /><path d="M6 9h.01M18 15h.01" /></>,
   receipt: <><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" /><path d="M9 8h6M9 12h6M9 16h3" /></>,
   play: <><path d="m8 5 11 7-11 7V5Z" /></>,
   check: <><path d="m5 12 4 4L19 6" /></>,
   block: <><circle cx="12" cy="12" r="8.5" /><path d="m6 6 12 12" /></>,
+  delivery: <><path d="M3 7h11v10H3zM14 10h4l3 3v4h-7z" /><circle cx="7.5" cy="18" r="1.5" /><circle cx="17.5" cy="18" r="1.5" /></>,
+  cancel: <><circle cx="12" cy="12" r="8.5" /><path d="m9 9 6 6m0-6-6 6" /></>,
   delete: <><path d="M4 7h16M10 11v6M14 11v6M6 7l1 14h10l1-14M9 7V4h6v3" /></>
 };
 
-export function TableAction({ label, icon = "open", danger = false, className = "", ...props }) {
+export function TableAction({ label, icon = "open", danger = false, iconOnly = false, className = "", ...props }) {
   return <button {...props} type="button" className={`table-icon-action${danger ? " danger" : ""}${className ? ` ${className}` : ""}`} aria-label={label} title={label}>
-    <svg viewBox="0 0 24 24" aria-hidden="true">{tableActionPaths[icon] || tableActionPaths.open}</svg><span>{label}</span>
+    <svg viewBox="0 0 24 24" aria-hidden="true">{tableActionPaths[icon] || tableActionPaths.open}</svg><span className={iconOnly ? "sr-only" : undefined}>{label}</span>
   </button>;
 }
 

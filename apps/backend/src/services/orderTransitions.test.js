@@ -69,7 +69,11 @@ test("une action dédiée journalise et applique la transition", async () => {
     orderEvent: { create: async ({ data }) => { eventData = data; return {}; } },
     order: { update: async ({ data }) => { updateData = data; return updated; } }
   };
-  const prisma = { order: { findFirst: async () => orderFixture() }, $transaction: async (callback) => callback(tx) };
+  const prisma = {
+    order: { findFirst: async () => orderFixture() },
+    user: { findMany: async () => [] },
+    $transaction: async (callback) => callback(tx)
+  };
 
   const result = await transitionOrder(prisma, "order-1", "complete", {}, { id: "operator-1", role: "order_operator", workspaceId: "bureau-a" });
 
