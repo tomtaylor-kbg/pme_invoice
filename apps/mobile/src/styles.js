@@ -207,6 +207,8 @@ const baseStyles = StyleSheet.create({
   },
   avatarText: { color: "#126f5b", fontSize: 17, fontWeight: "800" },
   loading: { alignItems: "center", flex: 1, justifyContent: "center" },
+  loadingLogo: { height: 112, width: 112 },
+  loadingSpinner: { marginTop: 18 },
   unavailablePage: {
     flex: 1,
     paddingHorizontal: 22,
@@ -217,6 +219,11 @@ const baseStyles = StyleSheet.create({
     gap: 10,
     paddingTop: 8,
   },
+  unavailableTopbar: {
+    alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "space-between",
+  },
   unavailableBrandMark: {
     alignItems: "center",
     backgroundColor: "#2563eb",
@@ -225,7 +232,7 @@ const baseStyles = StyleSheet.create({
     justifyContent: "center",
     width: 38,
   },
-  unavailableBrandImage: { height: 30, width: 30 },
+  unavailableBrandImage: { height: 38, width: 38 },
   unavailableBrandName: { color: "#14211d", fontSize: 17, fontWeight: "800" },
   unavailableContent: {
     alignItems: "center",
@@ -287,6 +294,14 @@ const baseStyles = StyleSheet.create({
     lineHeight: 18,
     marginTop: 15,
     textAlign: "center",
+  },
+  themeToggle: {
+    alignItems: "center",
+    backgroundColor: "#dbeafe",
+    borderRadius: 20,
+    height: 40,
+    justifyContent: "center",
+    width: 40,
   },
   secondary: {
     alignItems: "center",
@@ -1372,6 +1387,7 @@ const darkOverrides = {
   detailTotalValue: { color: "#60a5fa" },
   invoiceStatus: { color: "#fbbf24" },
   profileButton: { backgroundColor: "#172554" },
+  themeToggle: { backgroundColor: "#172554" },
   profileSummary: { backgroundColor: "#111827" },
   profileAvatar: { backgroundColor: "#172554" },
   profileName: { color: "#f9fafb" },

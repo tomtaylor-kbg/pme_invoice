@@ -25,7 +25,7 @@ import {
   registerForPushNotifications,
   removePushToken,
 } from "./src/notifications";
-import { styles, ThemeProvider } from "./src/styles";
+import { styles, ThemeProvider, useTheme, useThemeStyles } from "./src/styles";
 
 const API_URL = (process.env.EXPO_PUBLIC_API_URL || "")
   .trim()
@@ -34,46 +34,64 @@ const TOKEN_KEY = "facturation.mobile.session";
 const THEME_KEY = "facturation.mobile.theme";
 const WORKSPACE_KEY = "facturation.mobile.workspace";
 
-function UnavailableScreen({ kind, onRetry }) {
+function UnavailableScreen({ kind, onRetry, onThemeChange }) {
   const isNetwork = kind === "network";
+  const themeStyles = useThemeStyles();
+  const { theme } = useTheme();
   return (
-    <SafeAreaView style={styles.safe}>
-      <View style={styles.unavailablePage}>
-        <View style={styles.unavailableBrand}>
-          <View style={styles.unavailableBrandMark}>
-            <Image
-              source={require("./assets/ozotoo-icon.png")}
-              style={styles.unavailableBrandImage}
-              resizeMode="contain"
-            />
+    <SafeAreaView style={themeStyles.safe}>
+      <View style={themeStyles.unavailablePage}>
+        <View style={themeStyles.unavailableTopbar}>
+          <View style={themeStyles.unavailableBrand}>
+            <View style={themeStyles.unavailableBrandMark}>
+              <Image
+                source={require("./assets/ozotoo-icon.png")}
+                style={themeStyles.unavailableBrandImage}
+                resizeMode="contain"
+              />
+            </View>
+            <Text style={themeStyles.unavailableBrandName}>Ozotoo Invoice</Text>
           </View>
-          <Text style={styles.unavailableBrandName}>Ozotoo Invoice</Text>
+          <Pressable
+            onPress={() => onThemeChange?.(theme === "dark" ? "light" : "dark")}
+            style={themeStyles.themeToggle}
+            accessibilityRole="button"
+            accessibilityLabel={
+              theme === "dark" ? "Activer le mode clair" : "Activer le mode sombre"
+            }
+          >
+            <Ionicons
+              name={theme === "dark" ? "sunny-outline" : "moon-outline"}
+              size={19}
+              color={theme === "dark" ? "#fbbf24" : "#2563eb"}
+            />
+          </Pressable>
         </View>
-        <View style={styles.unavailableContent}>
-          <View style={styles.unavailableIcon}>
+        <View style={themeStyles.unavailableContent}>
+          <View style={themeStyles.unavailableIcon}>
             <Ionicons
               name={isNetwork ? "cloud-offline-outline" : "server-outline"}
               size={38}
               color="#2563eb"
             />
           </View>
-          <Text style={styles.unavailableEyebrow}>
+          <Text style={themeStyles.unavailableEyebrow}>
             {isNetwork ? "Connexion réseau" : "Service de données"}
           </Text>
-          <Text style={styles.unavailableTitle}>
+          <Text style={themeStyles.unavailableTitle}>
             {isNetwork ? "Vous êtes hors ligne" : "Service temporairement indisponible"}
           </Text>
-          <Text style={styles.unavailableDescription}>
+          <Text style={themeStyles.unavailableDescription}>
             {isNetwork
               ? "Nous n’arrivons pas à joindre le serveur. Vérifiez votre connexion Internet puis réessayez."
               : "Le serveur ou la base de données ne répond pas pour le moment. Vos données locales sont conservées."
             }
           </Text>
-          <Pressable onPress={onRetry} style={styles.unavailableRetry}>
+          <Pressable onPress={onRetry} style={themeStyles.unavailableRetry}>
             <Ionicons name="refresh-outline" size={19} color="#fff" />
-            <Text style={styles.unavailableRetryText}>Réessayer</Text>
+            <Text style={themeStyles.unavailableRetryText}>Réessayer</Text>
           </Pressable>
-          <Text style={styles.unavailableHint}>
+          <Text style={themeStyles.unavailableHint}>
             Contactez le support si le problème persiste.
           </Text>
         </View>
@@ -93,6 +111,7 @@ function selectWorkspace(user, storedId) {
 }
 
 function AppContent() {
+  const themeStyles = useThemeStyles();
   const [bootstrap, setBootstrap] = useState({
     status: "loading",
     apiUrl: API_URL,
@@ -266,15 +285,25 @@ function AppContent() {
         backgroundColor={bootstrap.theme === "dark" ? "#111827" : "#f3f5f2"}
       />
       {bootstrap.status === "loading" ? (
-        <SafeAreaView style={styles.safe}>
-          <View style={styles.loading}>
-            <ActivityIndicator size="large" color="#126f5b" />
+        <SafeAreaView style={themeStyles.safe}>
+          <View style={themeStyles.loading}>
+            <Image
+              source={require("./assets/ozotoo-icon.png")}
+              style={themeStyles.loadingLogo}
+              resizeMode="contain"
+            />
+            <ActivityIndicator
+              size="large"
+              color={bootstrap.theme === "dark" ? "#60a5fa" : "#126f5b"}
+              style={themeStyles.loadingSpinner}
+            />
           </View>
         </SafeAreaView>
       ) : bootstrap.status === "error" ? (
         <UnavailableScreen
           kind={bootstrap.errorKind}
           onRetry={retryBootstrap}
+          onThemeChange={saveTheme}
         />
       ) : !bootstrap.apiUrl ? (
         <SafeAreaView style={styles.safe}>
@@ -291,6 +320,7 @@ function AppContent() {
           apiUrl={bootstrap.apiUrl}
           tokenKey={TOKEN_KEY}
           onLogin={handleLogin}
+          onThemeChange={saveTheme}
         />
       ) : (
         <WorkspaceScreen

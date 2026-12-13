@@ -15,7 +15,7 @@ import { request } from "../api";
 import { setStoredValue } from "../storage";
 import { useTheme, useThemeStyles } from "../styles";
 
-export function LoginScreen({ apiUrl, tokenKey, onLogin }) {
+export function LoginScreen({ apiUrl, tokenKey, onLogin, onThemeChange }) {
   const styles = useThemeStyles();
   const { theme } = useTheme();
   const scrollRef = useRef(null);
@@ -71,6 +71,20 @@ export function LoginScreen({ apiUrl, tokenKey, onLogin }) {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
         >
+          <Pressable
+            onPress={() => onThemeChange?.(theme === "dark" ? "light" : "dark")}
+            style={styles.themeToggle}
+            accessibilityRole="button"
+            accessibilityLabel={
+              theme === "dark" ? "Activer le mode clair" : "Activer le mode sombre"
+            }
+          >
+            <Ionicons
+              name={theme === "dark" ? "sunny-outline" : "moon-outline"}
+              size={19}
+              color={theme === "dark" ? "#fbbf24" : "#2563eb"}
+            />
+          </Pressable>
           <View style={styles.loginContent}>
             <View style={styles.loginCard}>
               <View style={styles.loginBrand}>
