@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useWorkspace } from "../WorkspaceProvider";
-import { DataLoadingState, OverlayActionButton, OverlayDialog, OverlaySaveIcon, SectionHeader, Table } from "../ui";
+import { DataLoadingState, OverlayActionButton, OverlayDialog, OverlaySaveIcon, SectionHeader, Table, TableAction } from "../ui";
 import { buildMonthlyRevenueSeries, formatDate, money } from "../../utils/formatters";
 import { getActiveCashSession, getCashSessions, getDailyCashReport, getOrders, openCashSession, transitionOrder } from "../../api";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -36,7 +36,7 @@ function ReceptionistDashboard({ orders, clients, user, refresh, navigate, isHyd
   return <div className="page-shell dashboard-page receptionist-dashboard">
     <header className="hero activity-header receptionist-welcome-header">
       <div><span className="eyebrow">Réception</span><h1>Bonjour {user?.name || user?.email || ""}</h1><p>Accueil client · {new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(today)}</p></div>
-      <div className="hero-actions"><button className="secondary-button" type="button" onClick={() => navigate("/clients?new=1")}>＋ Nouveau client</button><button className="primary-button" type="button" onClick={() => navigate("/orders?new=1")}>＋ Nouvelle commande</button></div>
+      <div className="hero-actions"><TableAction icon="add" label="Nouveau client" onClick={() => navigate("/clients?new=1")} /><TableAction icon="add" label="Nouvelle commande" className="primary-action" onClick={() => navigate("/orders?new=1")} /></div>
     </header>
     <div className="page-scroll">
       {isHydrating || loading ? <DataLoadingState label="Chargement du suivi des commandes…" className="page-loading-state" /> : <>
@@ -71,13 +71,13 @@ function CashierDashboard({ orders, invoices, cashSession, dailyReport, refresh,
   return <div className="page-shell dashboard-page cashier-dashboard">
     <header className="hero activity-header">
       <div><span className="eyebrow">Caisse</span><h1>Tableau de bord caissier</h1><p>Encaissez les commandes et suivez les remises à la production.</p></div>
-      <div className="hero-actions"><button className="secondary-button" type="button" onClick={refresh}>Rafraîchir</button><button className="secondary-button" type="button" onClick={() => navigate("/orders?status=pending")}>Encaisser une commande</button><button className="primary-button" type="button" onClick={() => navigate("/orders?new=1")}>＋ Nouvelle commande</button></div>
+      <div className="hero-actions"><TableAction icon="refresh" label="Rafraîchir" onClick={refresh} /><TableAction icon="cash" label="Encaisser une commande" onClick={() => navigate("/orders?status=pending")} /><TableAction icon="add" label="Nouvelle commande" className="primary-action" onClick={() => navigate("/orders?new=1")} /></div>
     </header>
     <div className="page-scroll">
       {isHydrating || loading ? <DataLoadingState label="Chargement de la caisse…" className="page-loading-state" /> : <>
         <section className="cashier-session-banner panel">
           <div><span className="eyebrow">Session de caisse</span><strong>{cashSession ? "Caisse ouverte" : "Caisse fermée"}</strong><p>{cashSession ? `Session du ${formatDate(cashSession.openedAt)} · ${cashSession.currency || currency} · ${cashSession.operator?.name || "Caissier"}` : "Ouvrez une session avant d’encaisser en espèces."}</p></div>
-          <div className="cashier-session-actions"><button className="secondary-button" type="button" onClick={() => navigate("/cash-register")}>Gérer la caisse</button><button className={cashSession ? "primary-button" : "secondary-button"} type="button" onClick={() => navigate("/orders?status=pending")}>Encaisser une commande</button></div>
+          <div className="cashier-session-actions"><TableAction icon="cash" label="Gérer la caisse" onClick={() => navigate("/cash-register")} /><TableAction icon="cash" label="Encaisser une commande" className={cashSession ? "primary-action" : ""} onClick={() => navigate("/orders?status=pending")} /></div>
         </section>
         <section className="cashier-summary-grid" aria-label="Indicateurs de caisse">
           <article className={`panel cashier-summary-card pending ${pendingOrders.length ? "has-work" : "is-empty"}`}><span>À encaisser</span><strong>{pendingOrders.length}</strong><div className="cashier-dual-amount"><small>{money(pendingAmounts.USD, "USD")}</small><small>{money(pendingAmounts.CDF, "CDF")}</small></div></article>
@@ -86,10 +86,10 @@ function CashierDashboard({ orders, invoices, cashSession, dailyReport, refresh,
           <article className="panel cashier-summary-card balance"><span>Net du jour</span><div className="cashier-dual-amount"><strong className={netAmounts.USD < 0 ? "text-danger" : ""}>{money(netAmounts.USD, "USD")}</strong><strong className={netAmounts.CDF < 0 ? "text-danger" : ""}>{money(netAmounts.CDF, "CDF")}</strong></div><small>Encaissements − décaissements</small></article>
         </section>
         <section className="cashier-work-grid">
-          <div className="panel cashier-queue"><SectionHeader title="À encaisser" buttonLabel="Voir la file" onButtonClick={() => navigate("/orders?status=pending")} /><span className="cashier-section-count">{pendingOrders.length} en attente</span>{pendingOrders.length ? pendingOrders.slice(0, 5).map((order) => <div className="cashier-order-row" key={order.id}><div><strong>{order.number}</strong><small>{order.client?.company || order.client?.displayName || order.customerName || order.customerCompany || "Client ponctuel"} · en attente depuis {waitingMinutes(order)} min</small></div><strong>{money(order.total, order.currency)}</strong><button className="secondary-button" type="button" onClick={() => navigate(`/orders?pay=${encodeURIComponent(order.id)}`)}>Encaisser</button></div>) : <p className="cashier-empty-state">Aucune commande en attente.</p>}</div>
-          <div className="panel cashier-movements"><SectionHeader title="Mouvements du jour" buttonLabel="Journal" onButtonClick={() => navigate("/cash-register")} />{movementsToday.length ? movementsToday.map((movement) => <div className="cashier-movement-row" key={movement.id}><div><strong>{movement.type === "in" ? "Encaissement" : "Sortie"}</strong><small>{movement.description || "Mouvement de caisse"} · {new Date(movement.createdAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</small></div><strong className={movement.type === "in" ? "text-success" : "text-danger"}>{movement.type === "in" ? "+" : "−"}{money(movement.amount, movement.currency)}</strong></div>) : <p className="cashier-empty-state">Aucun mouvement aujourd’hui.</p>}</div>
+          <div className="panel cashier-queue"><div className="section-header"><h2>À encaisser</h2><TableAction icon="open" label="Voir la file" onClick={() => navigate("/orders?status=pending")} /></div><span className="cashier-section-count">{pendingOrders.length} en attente</span>{pendingOrders.length ? pendingOrders.slice(0, 5).map((order) => <div className="cashier-order-row" key={order.id}><div><strong>{order.number}</strong><small>{order.client?.company || order.client?.displayName || order.customerName || order.customerCompany || "Client ponctuel"} · en attente depuis {waitingMinutes(order)} min</small></div><strong>{money(order.total, order.currency)}</strong><TableAction icon="cash" label="Encaisser" onClick={() => navigate(`/orders?pay=${encodeURIComponent(order.id)}`)} /></div>) : <p className="cashier-empty-state">Aucune commande en attente.</p>}</div>
+          <div className="panel cashier-movements"><div className="section-header"><h2>Mouvements du jour</h2><TableAction icon="open" label="Journal" onClick={() => navigate("/cash-register")} /></div>{movementsToday.length ? movementsToday.map((movement) => <div className="cashier-movement-row" key={movement.id}><div><strong>{movement.type === "in" ? "Encaissement" : "Sortie"}</strong><small>{movement.description || "Mouvement de caisse"} · {new Date(movement.createdAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</small></div><strong className={movement.type === "in" ? "text-success" : "text-danger"}>{movement.type === "in" ? "+" : "−"}{money(movement.amount, movement.currency)}</strong></div>) : <p className="cashier-empty-state">Aucun mouvement aujourd’hui.</p>}</div>
         </section>
-        <section className="panel cashier-ready-orders"><SectionHeader title="Prêtes à transmettre à la production" buttonLabel={`${readyOrders.length} commande${readyOrders.length > 1 ? "s" : ""} encaissée${readyOrders.length > 1 ? "s" : ""}`} onButtonClick={() => navigate("/orders?status=ready")} />{readyOrders.length ? readyOrders.map((order) => <div className="cashier-ready-row" key={order.id}><div><strong>{order.number}</strong><small>{order.client?.company || order.client?.displayName || order.customerName || order.customerCompany || "Client ponctuel"} · {formatDate(order.issueDate)}</small></div><strong>{money(order.total, order.currency)}</strong><span className="badge order-status-ready">Prête pour production</span><button className="secondary-button" type="button" onClick={() => onRelease(order.id)}>Transmettre</button></div>) : <p className="cashier-empty-state">Aucune commande encaissée à transmettre.</p>}</section>
+        <section className="panel cashier-ready-orders"><SectionHeader title="Prêtes à transmettre à la production" buttonLabel={`${readyOrders.length} commande${readyOrders.length > 1 ? "s" : ""} encaissée${readyOrders.length > 1 ? "s" : ""}`} onButtonClick={() => navigate("/orders?status=ready")} />{readyOrders.length ? readyOrders.map((order) => <div className="cashier-ready-row" key={order.id}><div><strong>{order.number}</strong><small>{order.client?.company || order.client?.displayName || order.customerName || order.customerCompany || "Client ponctuel"} · {formatDate(order.issueDate)}</small></div><strong>{money(order.total, order.currency)}</strong><span className="badge order-status-ready">Prête pour production</span><TableAction icon="delivery" label="Transmettre" onClick={() => onRelease(order.id)} /></div>) : <p className="cashier-empty-state">Aucune commande encaissée à transmettre.</p>}</section>
       </>}
     </div>
   </div>;
@@ -211,8 +211,8 @@ export function DashboardPage() {
         </div>
         <div className="hero-actions">
           <div className="dashboard-currency-switch" role="group" aria-label="Devise du tableau de bord">{["USD", "CDF"].map((item) => <button key={item} type="button" className={currency === item ? "active" : ""} onClick={() => setCurrency(item)}>{item}</button>)}</div>
-          <button className="secondary-button" type="button" onClick={refresh}>Rafraîchir</button>
-          <button className="primary-button" type="button" onClick={() => { beginCreateInvoiceWithPreset(); navigate("/invoices"); }}>Nouvelle facture</button>
+          <TableAction icon="refresh" label="Rafraîchir" onClick={refresh} />
+          <TableAction icon="invoice" label="Nouvelle facture" className="primary-action" onClick={() => { beginCreateInvoiceWithPreset(); navigate("/invoices"); }} />
         </div>
       </header>
 
@@ -258,24 +258,24 @@ export function DashboardPage() {
           <div className="panel dashboard-action-panel">
             <SectionHeader title="À traiter" />
             <div className="dashboard-action-stack">
-              <div className="dashboard-action-card"><strong>{openInvoices.length ? `${openInvoices.length} facture${openInvoices.length > 1 ? "s" : ""} en attente` : "Aucune facture en attente"}</strong><p>{openInvoices.length ? `Montant restant : ${money(receivable, currency)}` : "Tous les paiements sont reçus. Créez une facture pour la prochaine vente."}</p><button className="primary-button" type="button" onClick={() => openInvoices.length ? navigate("/invoices?status=open") : (beginCreateInvoiceWithPreset(), navigate("/invoices"))}>{openInvoices.length ? "Voir les factures" : "Nouvelle facture"}</button></div>
-              {canManageCash && <div className="dashboard-action-card"><strong>Caisse</strong><p>Ouvrez la caisse pour enregistrer les encaissements et les sorties du jour.</p><button className="secondary-button" type="button" onClick={() => navigate("/cash-register")}>Ouvrir la caisse</button></div>}
+              <div className="dashboard-action-card"><strong>{openInvoices.length ? `${openInvoices.length} facture${openInvoices.length > 1 ? "s" : ""} en attente` : "Aucune facture en attente"}</strong><p>{openInvoices.length ? `Montant restant : ${money(receivable, currency)}` : "Tous les paiements sont reçus. Créez une facture pour la prochaine vente."}</p><TableAction icon={openInvoices.length ? "open" : "invoice"} label={openInvoices.length ? "Voir les factures" : "Nouvelle facture"} className="primary-action" onClick={() => openInvoices.length ? navigate("/invoices?status=open") : (beginCreateInvoiceWithPreset(), navigate("/invoices"))} /></div>
+              {canManageCash && <div className="dashboard-action-card"><strong>Caisse</strong><p>Ouvrez la caisse pour enregistrer les encaissements et les sorties du jour.</p><TableAction icon="cash" label="Ouvrir la caisse" onClick={() => navigate("/cash-register")} /></div>}
             </div>
           </div>
         </section>
 
         {overdueInvoices.length > 0 && <section className="activity-alert">
           <div><strong>{overdueInvoices.length} facture{overdueInvoices.length > 1 ? "s" : ""} en retard</strong><span>Montant restant : {money(overdueInvoices.reduce((sum, invoice) => sum + Number(invoice.balanceDue ?? invoice.total ?? 0), 0), currency)}</span></div>
-          <button className="text-button" type="button" onClick={() => navigate("/invoices?status=unpaid", { state: { invoiceAction: { id: overdueInvoices[0].id, mode: "payments" } } })}>Ouvrir une facture impayée</button>
+          <TableAction icon="open" label="Ouvrir une facture impayée" onClick={() => navigate("/invoices?status=unpaid", { state: { invoiceAction: { id: overdueInvoices[0].id, mode: "payments" } } })} />
         </section>}
 
         <section className="panel entity-list-panel dashboard-invoices-panel">
-          <SectionHeader title="Factures du jour" buttonLabel="Voir toutes les factures" onButtonClick={() => navigate("/invoices")} />
+          <div className="section-header"><h2>Factures du jour</h2><TableAction icon="open" label="Voir toutes les factures" onClick={() => navigate("/invoices")} /></div>
           {activityInvoices.filter((invoice) => (invoice.currency || "USD") === currency).length ? <Table className="entity-list-table dashboard-invoices-table" columns={["Numéro", "Client", "Date", "Statut", "Montant"]} rows={activityInvoices.filter((invoice) => (invoice.currency || "USD") === currency).slice(0, 5).map((invoice) => [invoice.number, clientName(invoice), formatDate(invoice.issueDate || invoice.createdAt), <span className="badge status-paid">{invoice.status === "paid" || Number(invoice.balanceDue || 0) <= 0 ? "Payée" : "À suivre"}</span>, <strong>{money(invoice.total, currency)}</strong>])} /> : <div className="empty-state">Aucune facture aujourd’hui en {currency}.</div>}
         </section>
         </>}
       </div>
-      <OverlayDialog open={cashPromptOpen} title="Session de caisse" onClose={() => setCashPromptOpen(false)} topbarActions={<><button className="secondary-button" type="button" onClick={() => setCashPromptOpen(false)}>Non</button><button className="primary-button" type="button" onClick={() => { setCashPromptOpen(false); setCashOpeningOpen(true); }}>Oui, ouvrir</button></>}>
+      <OverlayDialog open={cashPromptOpen} title="Session de caisse" onClose={() => setCashPromptOpen(false)} topbarActions={<><TableAction icon="cancel" label="Non" onClick={() => setCashPromptOpen(false)} /><TableAction icon="cash" label="Oui, ouvrir" className="primary-action" onClick={() => { setCashPromptOpen(false); setCashOpeningOpen(true); }} /></>}>
         <div className="cash-opening-intro">Aucune session de caisse n’est ouverte pour votre journée. Voulez-vous ouvrir la caisse maintenant ?</div>
       </OverlayDialog>
       <OverlayDialog open={cashOpeningOpen} title="Ouvrir une session de caisse" onClose={() => setCashOpeningOpen(false)} topbarActions={<OverlayActionButton icon={<OverlaySaveIcon />} className="primary-button overlay-save-button" type="submit" form="dashboard-cash-opening-form" disabled={cashSaving}>Ouvrir la caisse</OverlayActionButton>}>
