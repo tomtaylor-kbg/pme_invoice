@@ -287,13 +287,9 @@ export function InvoicesPage() {
           <h1>Factures</h1>
         </div>
         <div className="hero-actions">
-          <button className="secondary-button" type="button" onClick={() => refreshWorkspace()} disabled={loading}>{loading ? "Actualisation…" : "Actualiser"}</button>
-          <button className="primary-button list-action-button" type="button" onClick={() => beginCreateInvoiceWithPreset()}>
-            Nouvelle facture
-          </button>
-          <button className="secondary-button" type="button" onClick={exportInvoicesCsv}>
-            Export CSV
-          </button>
+          <TableAction icon="refresh" label={loading ? "Actualisation…" : "Actualiser"} onClick={() => refreshWorkspace()} disabled={loading} />
+          <TableAction icon="invoice" label="Nouvelle facture" className="primary-action" onClick={() => beginCreateInvoiceWithPreset()} />
+          <TableAction icon="export" label="Exporter en CSV" onClick={exportInvoicesCsv} />
         </div>
       </header>
 
@@ -479,14 +475,7 @@ export function InvoicesPage() {
               <div>
                 <strong>Lignes de facture</strong>
               </div>
-              <button
-                className="ghost-button"
-                type="button"
-                onClick={addInvoiceLine}
-                disabled={!canAddInvoiceLine}
-              >
-                Ajouter une ligne
-              </button>
+              <TableAction icon="add" label="Ajouter une ligne" onClick={addInvoiceLine} disabled={!canAddInvoiceLine} />
             </div>
 
             <div className="invoice-lines-table">
@@ -534,9 +523,7 @@ export function InvoicesPage() {
                       />
                     </label>
                     <strong className="invoice-line-total">{money(lineTotal, selectedCurrency)}</strong>
-                    <button className="ghost-button invoice-line-remove" type="button" onClick={() => removeInvoiceLine(index)}>
-                      Supprimer
-                    </button>
+                    <TableAction icon="delete" danger className="invoice-line-remove" label="Supprimer" onClick={() => removeInvoiceLine(index)} />
                   </div>
                 );
               })}

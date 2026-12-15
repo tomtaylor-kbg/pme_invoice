@@ -232,12 +232,22 @@ const tableActionPaths = {
   block: <><circle cx="12" cy="12" r="8.5" /><path d="m6 6 12 12" /></>,
   delivery: <><path d="M3 7h11v10H3zM14 10h4l3 3v4h-7z" /><circle cx="7.5" cy="18" r="1.5" /><circle cx="17.5" cy="18" r="1.5" /></>,
   cancel: <><circle cx="12" cy="12" r="8.5" /><path d="m9 9 6 6m0-6-6 6" /></>,
-  delete: <><path d="M4 7h16M10 11v6M14 11v6M6 7l1 14h10l1-14M9 7V4h6v3" /></>
+  delete: <><path d="M4 7h16M10 11v6M14 11v6M6 7l1 14h10l1-14M9 7V4h6v3" /></>,
+  refresh: <><path d="M20 11a8 8 0 0 0-14.7-3L3 11" /><path d="M3 5v6h6M4 13a8 8 0 0 0 14.7 3L21 13" /><path d="M21 19v-6h-6" /></>,
+  convert: <><path d="M4 7h13l-3-3M20 17H7l3 3" /><path d="M17 4v5M7 15v5" /></>,
+  close: <><path d="M4 7h16M6 7v13h12V7M9 4h6l1 3H8l1-3M9 11v5M15 11v5" /></>,
+  add: <><path d="M12 5v14M5 12h14" /></>,
+  previous: <path d="m15 5-7 7 7 7" />,
+  next: <path d="m9 5 7 7-7 7" />,
+  reset: <><path d="M4 12a8 8 0 1 0 2.3-5.7" /><path d="M4 5v7h7" /></>,
+  export: <><path d="M12 3v12M7 10l5 5 5-5" /><path d="M5 19h14" /></>,
+  save: <><path d="M5 4h10l4 4v12H5z" /><path d="M8 4v6h8V4M8 15h8" /></>
 };
 
-export function TableAction({ label, icon = "open", danger = false, iconOnly = false, className = "", ...props }) {
-  return <button {...props} type="button" className={`table-icon-action${danger ? " danger" : ""}${className ? ` ${className}` : ""}`} aria-label={label} title={label}>
-    <svg viewBox="0 0 24 24" aria-hidden="true">{tableActionPaths[icon] || tableActionPaths.open}</svg><span className={iconOnly ? "sr-only" : undefined}>{label}</span>
+export function TableAction({ label, icon = "open", danger = false, iconOnly = false, submit = false, className = "", ...props }) {
+  const showLabel = !iconOnly || className.includes("form-action");
+  return <button {...props} type={submit ? "submit" : "button"} className={`table-icon-action${danger ? " danger" : ""}${className ? ` ${className}` : ""}`} aria-label={label} title={label}>
+    <svg viewBox="0 0 24 24" aria-hidden="true">{tableActionPaths[icon] || tableActionPaths.open}</svg><span className={showLabel ? undefined : "sr-only"}>{label}</span>
   </button>;
 }
 

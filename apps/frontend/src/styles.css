@@ -1376,8 +1376,15 @@ button:disabled {
 
 .hero-actions {
   display: flex;
-  gap: 8px;
+  gap: 16px;
   flex-wrap: wrap;
+}
+
+.hero-actions .table-icon-action:hover:not(:disabled) {
+  color: var(--text);
+  background: transparent;
+  border-color: transparent;
+  transform: none;
 }
 
 .hero-actions button,
@@ -6437,6 +6444,50 @@ tbody tr:hover {
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+/* Les actions d’un formulaire suivent le même style léger que les actions de liste. */
+.overlay-head-button,
+.overlay-head-button.primary-button,
+.overlay-head-button.overlay-preview-button,
+.overlay-head-button.overlay-save-button,
+.overlay-head-button.overlay-close-button {
+  min-height: 32px;
+  padding: 5px 2px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--muted);
+  background: transparent;
+  box-shadow: none;
+}
+
+.overlay-head-button:hover:not(:disabled),
+.overlay-head-button.primary-button:hover:not(:disabled),
+.overlay-head-button.overlay-preview-button:hover:not(:disabled),
+.overlay-head-button.overlay-save-button:hover:not(:disabled),
+.overlay-head-button.overlay-close-button:hover:not(:disabled) {
+  color: var(--text);
+  background: transparent;
+  box-shadow: none;
+}
+
+.overlay-head-button:disabled {
+  opacity: 0.5;
+}
+
+.overlay-head-button.primary-button {
+  min-height: 38px;
+  padding: 9px 12px;
+  border: 1px solid var(--accent-color);
+  color: #fff;
+  background: var(--accent-color);
+  box-shadow: none;
+}
+
+.overlay-head-button.primary-button:hover:not(:disabled) {
+  color: #fff;
+  background: color-mix(in srgb, var(--accent-color) 88%, #000);
+  border-color: color-mix(in srgb, var(--accent-color) 88%, #000);
 }
 
 .overlay-body {

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useWorkspace } from "../WorkspaceProvider";
-import { OverlayActionButton, OverlayDialog, OverlaySaveIcon, SectionHeader } from "../ui";
+import { OverlayActionButton, OverlayDialog, OverlaySaveIcon, SectionHeader, TableAction } from "../ui";
 
 const roleLabels = { admin: "Administrateur", director: "Directeur", receptionist: "Réceptionniste", accountant: "Comptable", cashier: "Caissier", order_manager: "Gestionnaire des commandes", order_operator: "Opérateur de commande" };
 const statusLabels = { active: "Actif", inactive: "Inactif" };
@@ -48,8 +48,8 @@ export function UsersPage() {
           <p>Gérez les accès et les rôles de l’espace de travail.</p>
         </div>
         <div className="hero-actions">
-          <button className="secondary-button" type="button" onClick={() => refreshWorkspace()} disabled={loading}>{loading ? "Actualisation…" : "Actualiser"}</button>
-          {activeTab === "users" ? <button className="primary-button" type="button" onClick={beginCreateUser}>Nouvel utilisateur</button> : <button className="primary-button" type="button" onClick={openCreateBureau}>Nouveau Bureau</button>}
+          <TableAction icon="refresh" label={loading ? "Actualisation…" : "Actualiser"} onClick={() => refreshWorkspace()} disabled={loading} />
+          {activeTab === "users" ? <TableAction icon="add" label="Nouvel utilisateur" className="primary-action" onClick={beginCreateUser} /> : <TableAction icon="add" label="Nouveau Bureau" className="primary-action" onClick={openCreateBureau} />}
         </div>
       </header>
 
@@ -74,8 +74,8 @@ export function UsersPage() {
                 <span className={`user-role role-${item.role}`}>{roleLabels[item.role] || roleLabels.order_operator}</span>
                 <span className={`user-status user-status-${item.status === "inactive" ? "inactive" : "active"}`}>{statusLabels[item.status] || statusLabels.active}</span>
                 <div className="user-card-actions">
-                  <button type="button" className="text-button" onClick={() => beginEditUser(item)}>Modifier</button>
-                  <button type="button" className="text-button danger" onClick={() => removeUser(item.id)} disabled={loading}>Supprimer</button>
+                  <TableAction icon="edit" iconOnly label="Modifier" onClick={() => beginEditUser(item)} />
+                  <TableAction icon="delete" iconOnly danger label="Supprimer" onClick={() => removeUser(item.id)} disabled={loading} />
                 </div>
               </article>
             )) : <div className="empty-state">Aucun utilisateur enregistré.</div>}
@@ -90,8 +90,8 @@ export function UsersPage() {
                 <p>Code : <strong>{workspace.code}</strong>{workspace.isDefault ? " · Bureau principal" : ""}</p>
               </div>
               <div className="user-card-actions">
-                <button type="button" className="text-button" onClick={() => openEditBureau(workspace)}>Modifier</button>
-                <button type="button" className="text-button danger" onClick={() => { if (window.confirm(`Supprimer le Bureau « ${workspace.name} » ?`)) deleteWorkspace(workspace.id); }} disabled={loading || workspace.isDefault}>Supprimer</button>
+                <TableAction icon="edit" iconOnly label="Modifier" onClick={() => openEditBureau(workspace)} />
+                <TableAction icon="delete" iconOnly danger label="Supprimer" onClick={() => { if (window.confirm(`Supprimer le Bureau « ${workspace.name} » ?`)) deleteWorkspace(workspace.id); }} disabled={loading || workspace.isDefault} />
               </div>
             </article>) : <div className="empty-state">Aucun Bureau enregistré.</div>}
           </div>
@@ -130,7 +130,7 @@ export function UsersPage() {
         open={editor.kind === "user"}
         title={isEditing ? "Modifier utilisateur" : "Créer utilisateur"}
         onClose={closeEditor}
-        topbarActions={null}
+        topbarActions={<><TableAction icon="cancel" label="Annuler" onClick={closeEditor} /><TableAction icon="save" label={loading ? "Enregistrement…" : isEditing ? "Enregistrer" : "Créer utilisateur"} submit form="user-form" className="primary-action" disabled={loading} /></>}
         >
         <form id="user-form" className="stack-form user-form-grid" onSubmit={(event) => { event.preventDefault(); saveUser(); }}>
           <label className="user-form-field">
@@ -241,7 +241,6 @@ export function UsersPage() {
               <button type="button" className="user-password-toggle" onClick={() => setShowPassword((current) => !current)} aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"} aria-pressed={showPassword}>{showPassword ? "Masquer" : "Afficher"}</button>
             </div>
           </label>
-          <div className="user-form-actions user-form-span-2"><button type="button" className="secondary-button" onClick={closeEditor}>Annuler</button><button type="submit" className="primary-button" disabled={loading}><OverlaySaveIcon />{loading ? "Enregistrement…" : isEditing ? "Enregistrer" : "Créer utilisateur"}</button></div>
         </form>
       </OverlayDialog>
     </div>

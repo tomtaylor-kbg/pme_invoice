@@ -125,7 +125,7 @@ export function ProformasPage() {
   }
 
   return <div className="page-shell invoices-page proformas-page">
-    <header className="hero list-page-header"><div><span className="eyebrow">Commercial</span><h1>Factures proforma</h1><p>Préparez une offre chiffrée avant d’émettre la facture définitive.</p></div><div className="hero-actions"><button className="secondary-button" type="button" onClick={refresh} disabled={loading}>{loading ? "Actualisation…" : "Actualiser"}</button><button className="primary-button list-action-button" type="button" onClick={openCreate}>Nouvelle proforma</button><button className="secondary-button" type="button" onClick={exportCsv}>Export CSV</button></div></header>
+    <header className="hero list-page-header"><div><span className="eyebrow">Commercial</span><h1>Factures proforma</h1><p>Préparez une offre chiffrée avant d’émettre la facture définitive.</p></div><div className="hero-actions"><TableAction icon="refresh" label={loading ? "Actualisation…" : "Actualiser"} onClick={refresh} disabled={loading} /><TableAction icon="add" label="Nouvelle proforma" className="primary-action" onClick={openCreate} /><TableAction icon="export" label="Exporter en CSV" onClick={exportCsv} /></div></header>
     <div className="page-scroll"><section className="list-view-content">
       {error && !selected && <div className="empty-card-state text-danger">{error}</div>}
       {records.length ? <div className="panel entity-list-panel"><Table className="entity-list-table invoices-table" columns={["N° proforma", "Client", "Date", "Valide jusqu’au", "Statut", "Montant", "Actions"]} rows={records.map((record) => [
@@ -156,8 +156,8 @@ export function ProformasPage() {
           <label>Description<input required value={line.description} onChange={(event) => setLine(index, "description", event.target.value)} /></label>
           <label>Quantité<input required type="number" min="1" step="1" value={line.quantity} onChange={(event) => setLine(index, "quantity", event.target.value)} /></label>
           <label>Prix unitaire<input required type="number" min="0" step="0.01" value={line.unitPrice} onChange={(event) => setLine(index, "unitPrice", event.target.value)} /></label>
-          <button className="text-button danger" type="button" onClick={() => setForm((current) => ({ ...current, lines: current.lines.length > 1 ? current.lines.filter((_, i) => i !== index) : current.lines }))}>Retirer</button>
-        </div>)}<button className="text-button" type="button" onClick={() => setForm((current) => ({ ...current, lines: [...current.lines, createInvoiceLineDraft()] }))}>+ Ajouter une ligne</button><strong className="proforma-total">Total estimé : {money(total, form.currency)}</strong></div>
+          <TableAction icon="delete" iconOnly danger label={`Supprimer la ligne ${index + 1}`} onClick={() => setForm((current) => ({ ...current, lines: current.lines.length > 1 ? current.lines.filter((_, i) => i !== index) : current.lines }))} disabled={form.lines.length <= 1} />
+        </div>)}<TableAction icon="add" iconOnly label="Ajouter une ligne" onClick={() => setForm((current) => ({ ...current, lines: [...current.lines, createInvoiceLineDraft()] }))} /><strong className="proforma-total">Total estimé : {money(total, form.currency)}</strong></div>
         <label className="invoice-form-field invoice-form-wide">Notes<textarea rows="3" value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} /></label>
       </form>
     </OverlayDialog>
