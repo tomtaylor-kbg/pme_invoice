@@ -204,6 +204,7 @@ export function getCashReportHistory(token) { return request("/api/cash-register
 export function openCashSession(token, data) { return request("/api/cash-register/sessions", { token, method: "POST", body: data }); }
 export function closeCashSession(token, id, data) { return request(`/api/cash-register/sessions/${id}/close`, { token, method: "POST", body: data }); }
 export function addCashMovement(token, data) { return request("/api/cash-register/movements", { token, method: "POST", body: data }); }
+export function createCashCurrencyConversion(token, data) { return request("/api/cash-register/conversions", { token, method: "POST", body: data }); }
 export function deleteCashMovement(token, id) { return request(`/api/cash-register/movements/${id}`, { token, method: "DELETE" }); }
 export function resetCashRegister(token, confirmation) { return request("/api/cash-register/reset", { token, method: "POST", body: { confirmation } }); }
 

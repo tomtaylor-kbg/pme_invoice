@@ -2,6 +2,7 @@ const express = require("express");
 const { requireRole } = require("../middleware/requireRole");
 const { parsePagination } = require("../utils/pagination");
 const { getActiveSession, openSession, listSessions, getCarryForward, getDailyReport, getMonthlyReport, getReportHistory, closeSession, addMovement, deleteMovement, resetCashRegisterData } = require("../services/cashRegisterService");
+const { createCashCurrencyConversion } = require("../services/cashCurrencyConversionsService");
 
 function createCashRegisterRouter({ prisma, requireAuth, requireWorkspace }) {
   const router = express.Router();
@@ -26,6 +27,7 @@ function createCashRegisterRouter({ prisma, requireAuth, requireWorkspace }) {
   router.post("/sessions", requireRole("admin", "director", "cashier"), async (req, res, next) => { try { res.status(201).json(await openSession(prisma, req.user.id, req.body || {}, req.workspace.id)); } catch (error) { next(error); } });
   router.post("/sessions/:id/close", requireRole("admin", "director", "cashier"), async (req, res, next) => { try { const result = await closeSession(prisma, req.params.id, req.user.id, req.body || {}, req.workspace.id); if (!result) return res.status(404).json({ message: "Session introuvable." }); res.json(result); } catch (error) { next(error); } });
   router.post("/movements", requireRole("admin", "director", "cashier"), async (req, res, next) => { try { res.status(201).json(await addMovement(prisma, req.user.id, req.body || {}, req.workspace.id)); } catch (error) { next(error); } });
+  router.post("/conversions", requireRole("admin", "director", "cashier"), async (req, res, next) => { try { res.status(201).json(await createCashCurrencyConversion(prisma, req.body || {}, req.user.id, req.workspace.id)); } catch (error) { next(error); } });
   router.delete("/movements/:id", requireRole("admin"), async (req, res, next) => {
     try {
       res.locals.auditSource = await prisma.cashRegisterMovement.findFirst({ where: { id: req.params.id, workspaceId: req.workspace.id } });

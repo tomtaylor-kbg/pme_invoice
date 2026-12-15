@@ -26,6 +26,7 @@ model User {
   needRequests       NeedRequest[]          @relation("CreatedNeedRequests")
   openedCashSessions CashRegisterSession[]  @relation("CashSessionOperator")
   cashMovements      CashRegisterMovement[] @relation("CashMovementOperator")
+  cashCurrencyConversions CashCurrencyConversion[]
   deliveryNotes      DeliveryNote[]
   orders             Order[]
   managedOrders      Order[]                @relation("OrderManager")
@@ -74,6 +75,7 @@ model Workspace {
   orderCounters  OrderCounter[]
   cashSessions   CashRegisterSession[]
   cashMovements  CashRegisterMovement[]
+  cashCurrencyConversions CashCurrencyConversion[]
   payments       Payment[]
   receipts       Receipt[]
   receiptCounters ReceiptCounter[]
@@ -468,6 +470,7 @@ model CashRegisterSession {
   payments          Payment[]
   cashDisbursements CashDisbursement[]
   cashDeposits      CashDeposit[]
+  cashCurrencyConversions CashCurrencyConversion[]
   workspace         Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([userId, status])
@@ -489,19 +492,43 @@ model CashRegisterMovement {
   paymentId          String?             @unique
   cashDisbursementId String?             @unique
   cashDepositId      String?             @unique
+  conversionId       String?
   createdAt          DateTime            @default(now())
   session            CashRegisterSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   operator           User                @relation("CashMovementOperator", fields: [userId], references: [id], onDelete: Cascade)
   payment            Payment?            @relation(fields: [paymentId], references: [id], onDelete: Cascade)
   cashDisbursement   CashDisbursement?   @relation(fields: [cashDisbursementId], references: [id], onDelete: Cascade)
   cashDeposit        CashDeposit?        @relation(fields: [cashDepositId], references: [id], onDelete: Cascade)
+  conversion         CashCurrencyConversion? @relation(fields: [conversionId], references: [id], onDelete: Cascade)
   workspace           Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([sessionId, createdAt])
   @@index([invoiceId])
   @@index([cashDisbursementId])
   @@index([cashDepositId])
+  @@index([conversionId])
   @@index([workspaceId, createdAt])
+}
+
+model CashCurrencyConversion {
+  id              String                 @id @default(cuid())
+  workspaceId     String
+  sessionId       String
+  userId          String
+  sourceCurrency  String
+  sourceAmount    Decimal
+  targetCurrency  String
+  targetAmount    Decimal
+  exchangeRate    Decimal
+  description     String
+  createdAt       DateTime               @default(now())
+  workspace       Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  session         CashRegisterSession    @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  user            User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movements       CashRegisterMovement[]
+
+  @@index([workspaceId, createdAt])
+  @@index([sessionId, createdAt])
 }
 
 model DeliveryInvoiceLink {

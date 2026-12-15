@@ -11,7 +11,7 @@ function businessDateLabel(value) {
 }
 
 function serializeSession(session) {
-  const movements = (session.movements || []).map((movement) => ({ ...movement, amount: Number(movement.amount), createdAt: movement.createdAt.toISOString() }));
+  const movements = (session.movements || []).map((movement) => ({ ...movement, amount: Number(movement.amount), createdAt: movement.createdAt.toISOString(), conversion: movement.conversion ? { ...movement.conversion, sourceAmount: Number(movement.conversion.sourceAmount), targetAmount: Number(movement.conversion.targetAmount), exchangeRate: Number(movement.conversion.exchangeRate) } : null }));
   const openingBalances = session.openingBalances && typeof session.openingBalances === "object"
     ? session.openingBalances
     : { [session.currency || "USD"]: Number(session.openingBalance || 0) };
@@ -39,7 +39,7 @@ function serializeSession(session) {
   };
 }
 
-const include = { operator: true, movements: { orderBy: { createdAt: "asc" }, include: { payment: { select: { id: true } }, cashDisbursement: { select: { kind: true } }, cashDeposit: { select: { number: true, status: true } } } } };
+const include = { operator: true, movements: { orderBy: { createdAt: "asc" }, include: { payment: { select: { id: true } }, cashDisbursement: { select: { kind: true } }, cashDeposit: { select: { number: true, status: true } }, conversion: { select: { id: true, sourceCurrency: true, sourceAmount: true, targetCurrency: true, targetAmount: true, exchangeRate: true } } } } };
 
 async function getActiveSession(prisma, userId, workspaceId) {
   const session = await prisma.cashRegisterSession.findFirst({ where: { workspaceId, status: "open" }, orderBy: { openedAt: "desc" }, include });
@@ -82,7 +82,7 @@ async function getDailyReport(prisma, user, value = new Date(), workspaceId) {
   const nextDay = new Date(day);
   nextDay.setUTCDate(nextDay.getUTCDate() + 1);
   const sessions = await prisma.cashRegisterSession.findMany({ where: { workspaceId, OR: [{ businessDate: day }, { movements: { some: { createdAt: { gte: day, lt: nextDay } } } }] }, orderBy: { openedAt: "asc" }, include });
-  const report = { date: businessDateLabel(day), sessions: sessions.map(serializeSession), totals: {}, inTotals: {}, outTotals: {}, depositTotals: {}, netTotals: {} };
+  const report = { date: businessDateLabel(day), sessions: sessions.map(serializeSession), totals: {}, inTotals: {}, outTotals: {}, depositTotals: {}, conversionTotals: {}, netTotals: {} };
   for (const session of report.sessions) {
     for (const [currency, amount] of Object.entries(session.expectedBalances || {})) {
       report.totals[currency] = Number(report.totals[currency] || 0) + Number(amount || 0);
@@ -90,6 +90,11 @@ async function getDailyReport(prisma, user, value = new Date(), workspaceId) {
     for (const movement of (session.movements || []).filter((item) => item.createdAt >= day.toISOString() && item.createdAt < nextDay.toISOString())) {
       const currency = movement.currency || session.currency || "USD";
       const amount = Number(movement.amount || 0);
+      if (movement.conversionId) {
+        report.conversionTotals[currency] = report.conversionTotals[currency] || { in: 0, out: 0 };
+        report.conversionTotals[currency][movement.type === "in" ? "in" : "out"] += amount;
+        continue;
+      }
       const target = movement.type === "in" ? report.inTotals : (movement.cashDepositId || movement.cashDisbursement?.kind === "external_deposit") ? report.depositTotals : report.outTotals;
       target[currency] = Number(target[currency] || 0) + amount;
       report.netTotals[currency] = Number(report.netTotals[currency] || 0) + (movement.type === "in" ? amount : -amount);
@@ -106,11 +111,16 @@ async function getMonthlyReport(prisma, user, value = new Date(), workspaceId) {
   const start = new Date(Date.UTC(year, month, 1));
   const end = new Date(Date.UTC(year, month + 1, 1));
   const sessions = await prisma.cashRegisterSession.findMany({ where: { workspaceId, OR: [{ businessDate: { gte: start, lt: end } }, { movements: { some: { createdAt: { gte: start, lt: end } } } }] }, orderBy: { openedAt: "asc" }, include });
-  const report = { period: `${year}-${String(month + 1).padStart(2, "0")}`, sessions: sessions.map(serializeSession), inTotals: {}, outTotals: {}, depositTotals: {}, netTotals: {} };
+  const report = { period: `${year}-${String(month + 1).padStart(2, "0")}`, sessions: sessions.map(serializeSession), inTotals: {}, outTotals: {}, depositTotals: {}, conversionTotals: {}, netTotals: {} };
   for (const session of report.sessions) {
     for (const movement of (session.movements || []).filter((item) => item.createdAt >= start.toISOString() && item.createdAt < end.toISOString())) {
       const currency = movement.currency || session.currency || "USD";
       const amount = Number(movement.amount || 0);
+      if (movement.conversionId) {
+        report.conversionTotals[currency] = report.conversionTotals[currency] || { in: 0, out: 0 };
+        report.conversionTotals[currency][movement.type === "in" ? "in" : "out"] += amount;
+        continue;
+      }
       const target = movement.type === "in" ? report.inTotals : (movement.cashDepositId || movement.cashDisbursement?.kind === "external_deposit") ? report.depositTotals : report.outTotals;
       target[currency] = Number(target[currency] || 0) + amount;
       report.netTotals[currency] = Number(report.netTotals[currency] || 0) + (movement.type === "in" ? amount : -amount);
