@@ -166,6 +166,15 @@ button {
   border: 1px dashed var(--border);
 }
 
+.form-validation-message {
+  padding: 10px 12px;
+  border: 1px solid rgba(220, 38, 38, 0.28);
+  border-radius: 8px;
+  background: rgba(254, 226, 226, 0.8);
+  color: #b91c1c;
+  font-size: .85rem;
+}
+
 .quick-list {
   display: grid;
   gap: 12px;
@@ -6186,6 +6195,23 @@ tbody tr:hover {
 
 .proforma-line input {
   width: 100%;
+}
+
+.proforma-line-invalid {
+  padding: 10px;
+  border: 1px solid rgba(220, 38, 38, 0.38);
+  border-radius: 8px;
+  background: rgba(254, 226, 226, 0.42);
+}
+
+.proforma-line input[aria-invalid="true"] {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.12);
+}
+
+.line-validation-message {
+  grid-column: 1 / -1;
+  margin: 0;
 }
 
 .proforma-total {

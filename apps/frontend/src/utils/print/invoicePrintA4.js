@@ -6,13 +6,15 @@ import {
   invoiceDisplayLabel,
   invoiceLineTotal,
   statusToLabel,
-  invoiceLinesTotal
+  invoiceLinesTotal,
+  paymentMethodLabel
 } from "../formatters";
 import { formatWorkspaceAddress, formatWorkspaceBankInfo, formatWorkspaceContact, formatWorkspaceLegalInfo } from "./invoicePrintShared";
 
 export function buildInvoicePrintHtml({ invoice, client, creator, director, settings = {} }) {
   const currency = invoice?.currency || "USD";
   const isDeliveryNote = invoice?.documentType === "delivery-note";
+  const proformaPaymentMethod = invoice?.paymentMethod || "cash";
   const lines = (Array.isArray(invoice?.lines) ? invoice.lines : []).filter(
     (line) => String(line?.description || "").trim() || Number(line?.quantity || 0) > 0 || Number(line?.unitPrice || 0) > 0
   );
@@ -325,6 +327,7 @@ export function buildInvoicePrintHtml({ invoice, client, creator, director, sett
                 <div><span>Date d’édition</span><strong>${escapeHtml(formatISODate(invoice?.issueDate))}</strong></div>
                 ${invoice?.documentType === "proforma" && (invoice?.validUntil || invoice?.dueDate) ? `<div><span>Date d’échéance</span><strong>${escapeHtml(formatISODate(invoice.validUntil || invoice.dueDate))}</strong></div>` : ""}
                 <div><span>Devise</span><strong>${escapeHtml(currency)}</strong></div>
+                ${invoice?.documentType === "proforma" ? `<div><span>Mode de paiement</span><strong>${escapeHtml(paymentMethodLabel(proformaPaymentMethod))}</strong></div>` : ""}
                 ${Number(settings.vatRate) > 0 ? `<div><span>TVA par défaut</span><strong>${escapeHtml(settings.vatRate)}%</strong></div>` : ""}
               `}
               <div><span>Éditée par</span><strong>${escapeHtml(editedByName)}</strong></div>

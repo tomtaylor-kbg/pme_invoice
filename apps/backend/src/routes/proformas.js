@@ -8,9 +8,14 @@ function validate(body = {}) {
   if (!hasClient || !body.issueDate || !body.validUntil) return "Client, date et date de validité sont obligatoires.";
   if (body.manualClientEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(body.manualClientEmail).trim())) return "L’adresse e-mail du client est invalide.";
   if (!Array.isArray(body.lines) || !body.lines.length) return "Ajoutez au moins une ligne à la pro forma.";
-  if (body.lines.some((line) => !String(line.description || "").trim() || Number(line.quantity) <= 0 || Number(line.unitPrice) < 0)) {
+  if (body.lines.some((line) => {
+    const quantity = String(line.quantity ?? "").trim();
+    const unitPrice = String(line.unitPrice ?? "").trim();
+    return !String(line.description || "").trim() || quantity === "" || !Number.isFinite(Number(quantity)) || Number(quantity) <= 0 || unitPrice === "" || !Number.isFinite(Number(unitPrice)) || Number(unitPrice) < 0;
+  })) {
     return "Chaque ligne doit contenir une description, une quantité positive et un prix valide.";
   }
+  if (body.paymentMethod !== undefined && !["cash", "card", "bank_transfer", "mobile_money", "check", "other"].includes(String(body.paymentMethod))) return "Le mode de paiement est invalide.";
   return null;
 }
 
@@ -40,7 +45,7 @@ function createProformasRouter({ prisma, requireAuth, requireWorkspace }) {
 
   router.patch("/:id", requireRole("admin", "director"), async (req, res, next) => {
     try {
-      if (req.body?.clientId || req.body?.clientMode === "manual" || req.body?.lines) {
+      if (req.body?.clientId || req.body?.clientMode === "manual" || req.body?.lines || req.body?.paymentMethod !== undefined) {
         const current = await prisma.proforma.findFirst({ where: { id: req.params.id, workspaceId: req.workspace.id }, include: { lines: true } });
         if (!current) return res.status(404).json({ message: "Pro forma introuvable." });
         const validationError = validate({
@@ -49,6 +54,7 @@ function createProformasRouter({ prisma, requireAuth, requireWorkspace }) {
           manualClientName: req.body.manualClientName,
           issueDate: req.body.issueDate || current.issueDate,
           validUntil: req.body.validUntil || current.validUntil,
+          paymentMethod: req.body.paymentMethod,
           lines: req.body.lines || current.lines
         });
         if (validationError) return res.status(400).json({ message: validationError });

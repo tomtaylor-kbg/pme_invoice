@@ -247,6 +247,7 @@ model Proforma {
   customerAddress    String?
   userId             String?
   status             String         @default("draft")
+  paymentMethod      String         @default("cash")
   currency           String         @default("USD")
   issueDate          DateTime
   validUntil         DateTime

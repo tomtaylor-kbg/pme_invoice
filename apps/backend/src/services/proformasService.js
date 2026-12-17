@@ -29,6 +29,7 @@ function serializeProformaList(proforma) {
     clientId: proforma.clientId,
     userId: proforma.userId,
     status: proforma.status,
+    paymentMethod: proforma.paymentMethod,
     currency: proforma.currency,
     issueDate: proforma.issueDate.toISOString(),
     validUntil: proforma.validUntil.toISOString(),
@@ -77,7 +78,7 @@ async function listProformas(prisma, workspaceId, pagination = null) {
     orderBy: { createdAt: "desc" },
     ...(pagination ? { skip: pagination.skip, take: pagination.take } : {}),
     select: {
-      id: true, number: true, clientId: true, customerName: true, customerCompany: true, customerEmail: true, customerPhone: true, customerAddress: true, userId: true, status: true, currency: true,
+      id: true, number: true, clientId: true, customerName: true, customerCompany: true, customerEmail: true, customerPhone: true, customerAddress: true, userId: true, status: true, paymentMethod: true, currency: true,
       issueDate: true, validUntil: true, total: true, taxRate: true, notes: true, createdAt: true, updatedAt: true,
       client: { select: { id: true, firstName: true, lastName: true, company: true, email: true, clientType: true } },
       convertedInvoice: { select: { id: true, number: true } }
@@ -115,6 +116,7 @@ async function createProforma(prisma, data, userId, workspaceId) {
         workspaceId,
         ...customer,
         userId: userId || null,
+        paymentMethod: data.paymentMethod || "cash",
         currency: ["CDF", "USD"].includes(String(data.currency || "").toUpperCase()) ? String(data.currency).toUpperCase() : "USD",
         issueDate,
         validUntil,
@@ -148,6 +150,7 @@ async function updateProforma(prisma, id, data, workspaceId) {
         ...(data.issueDate !== undefined ? { issueDate: new Date(data.issueDate) } : {}),
         ...(data.validUntil !== undefined ? { validUntil: new Date(data.validUntil) } : {}),
         ...(data.status !== undefined ? { status: data.status } : {}),
+        ...(data.paymentMethod !== undefined ? { paymentMethod: data.paymentMethod } : {}),
         ...(data.notes !== undefined ? { notes: String(data.notes || "").trim() || null } : {}),
         ...(data.taxRate !== undefined ? { taxRate: new Prisma.Decimal(taxRate) } : {}),
         total: new Prisma.Decimal(calculateTotal(lines, taxRate))

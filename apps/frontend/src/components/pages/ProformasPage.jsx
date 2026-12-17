@@ -4,13 +4,13 @@ import { useWorkspace } from "../WorkspaceProvider";
 import { useNavigate } from "react-router-dom";
 import { OverlayActionButton, OverlayDialog, OverlayPreviewIcon, OverlaySaveIcon, PaginationControls, Table, TableAction } from "../ui";
 import { buildInvoicePrintHtml } from "../../utils/print/invoicePrintA4";
-import { buildProformasCsv, createInvoiceLineDraft, downloadTextFile, formatDate, localDateStamp, money } from "../../utils/formatters";
+import { buildProformasCsv, createInvoiceLineDraft, downloadTextFile, formatDate, localDateStamp, money, paymentMethodLabel } from "../../utils/formatters";
 import { ClientSearchField } from "../ClientSearchField";
 
 function today() { return new Date().toISOString().slice(0, 10); }
 function newForm(settings) {
   const issueDate = today();
-  return { clientId: "", clientMode: "crm", manualClientName: "", manualClientCompany: "", manualClientEmail: "", currency: settings.defaultCurrency || "USD", issueDate, validUntil: issueDate, taxRate: settings.vatRate || "20", notes: "", status: "draft", lines: [createInvoiceLineDraft()] };
+  return { clientId: "", clientMode: "crm", manualClientName: "", manualClientCompany: "", manualClientEmail: "", currency: settings.defaultCurrency || "USD", issueDate, validUntil: issueDate, taxRate: settings.vatRate || "20", notes: "", status: "draft", paymentMethod: "cash", lines: [createInvoiceLineDraft()] };
 }
 
 export function ProformasPage() {
@@ -25,6 +25,7 @@ export function ProformasPage() {
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState(null);
   const [error, setError] = useState("");
+  const [showLineValidation, setShowLineValidation] = useState(false);
   const clients = data.clients || [];
   const hasClient = form.clientMode === "manual" ? Boolean(form.manualClientName.trim()) : Boolean(form.clientId);
   const totalHT = useMemo(() => form.lines.reduce((sum, line) => sum + Number(line.quantity || 0) * Number(line.unitPrice || 0), 0), [form.lines]);
@@ -42,6 +43,7 @@ export function ProformasPage() {
     setEditorOpen(true);
     setForm(newForm(workspaceSettings));
     setError("");
+    setShowLineValidation(false);
   }
 
   async function openEdit(record) {
@@ -63,12 +65,28 @@ export function ProformasPage() {
       taxRate: String(record.taxRate),
       notes: record.notes || "",
       status: record.status || "draft",
+      paymentMethod: record.paymentMethod || "cash",
       lines: record.lines.map(({ description, quantity, unitPrice }) => ({ description, quantity: String(quantity), unitPrice: String(unitPrice) }))
     });
+    setShowLineValidation(false);
   }
 
   function setLine(index, key, value) {
     setForm((current) => ({ ...current, lines: current.lines.map((line, i) => i === index ? { ...line, [key]: value } : line) }));
+  }
+
+  function isLineComplete(line) {
+    return Boolean(String(line.description || "").trim()) && String(line.quantity ?? "").trim() !== "" && Number(line.quantity) > 0 && String(line.unitPrice ?? "").trim() !== "" && Number(line.unitPrice) >= 0;
+  }
+
+  function addLine() {
+    if (!isLineComplete(form.lines[form.lines.length - 1])) {
+      setShowLineValidation(true);
+      setError("Complétez la dernière ligne (description, quantité et prix unitaire) avant d’en ajouter une nouvelle.");
+      return;
+    }
+    setError("");
+    setForm((current) => ({ ...current, lines: [...current.lines, createInvoiceLineDraft()] }));
   }
 
   async function preview(record = null) {
@@ -95,6 +113,10 @@ export function ProformasPage() {
     setLoading(true);
     setError("");
     try {
+      if (form.lines.some((line) => !isLineComplete(line))) {
+        setShowLineValidation(true);
+        throw new Error("Chaque ligne doit être complète : description, quantité et prix unitaire.");
+      }
       const payload = { ...form, ...(form.clientMode === "manual" ? { clientId: "" } : {}), taxRate: Number(form.taxRate), lines: form.lines.map((line) => ({ ...line, quantity: Number(line.quantity), unitPrice: Number(line.unitPrice) })) };
       const saved = selected ? await updateProforma(token, selected.id, payload) : await createProforma(token, payload);
       await refresh();
@@ -140,7 +162,7 @@ export function ProformasPage() {
       <OverlayActionButton icon={<OverlaySaveIcon />} className="primary-button overlay-save-button" type="submit" form="proforma-form" disabled={loading || !hasClient}>{loading ? "Enregistrement…" : selected ? "Enregistrer" : "Créer la proforma"}</OverlayActionButton>
     </>}>
       <form id="proforma-form" className="stack-form invoice-form-grid" onSubmit={save}>
-        {error && <div className="empty-card-state text-danger">{error}</div>}
+        {error && !["Complétez la dernière ligne", "Chaque ligne doit être complète"].some((message) => error.startsWith(message)) && <div className="form-validation-message">{error}</div>}
         <label className="invoice-form-field">Type de client<select value={form.clientMode} onChange={(event) => setForm({ ...form, clientMode: event.target.value })}><option value="crm">Client enregistré</option><option value="manual">Client ponctuel</option></select></label>
         {form.clientMode === "manual" ? <>
           <label className="invoice-form-field">Nom du client<input required maxLength="160" value={form.manualClientName} onChange={(event) => setForm({ ...form, manualClientName: event.target.value })} /></label>
@@ -152,12 +174,14 @@ export function ProformasPage() {
         <label className="invoice-form-field">Valide jusqu’au<input type="date" required value={form.validUntil} onChange={(event) => setForm({ ...form, validUntil: event.target.value })} /></label>
         <label className="invoice-form-field">Devise<select value={form.currency} onChange={(event) => setForm({ ...form, currency: event.target.value })}><option value="CDF">CDF</option><option value="USD">USD</option></select></label>
         <label className="invoice-form-field">TVA (%)<input type="number" min="0" step="0.01" value={form.taxRate} onChange={(event) => setForm({ ...form, taxRate: event.target.value })} /></label>
-        <div className="proforma-lines"><h3>Articles / prestations</h3>{form.lines.map((line, index) => <div className="proforma-line" key={index}>
-          <label>Description<input required value={line.description} onChange={(event) => setLine(index, "description", event.target.value)} /></label>
-          <label>Quantité<input required type="number" min="1" step="1" value={line.quantity} onChange={(event) => setLine(index, "quantity", event.target.value)} /></label>
-          <label>Prix unitaire<input required type="number" min="0" step="0.01" value={line.unitPrice} onChange={(event) => setLine(index, "unitPrice", event.target.value)} /></label>
+        <label className="invoice-form-field">Mode de paiement<select value={form.paymentMethod} onChange={(event) => setForm({ ...form, paymentMethod: event.target.value })}>{["cash", "card", "bank_transfer", "mobile_money", "check", "other"].map((method) => <option key={method} value={method}>{paymentMethodLabel(method)}</option>)}</select></label>
+        <div className="proforma-lines"><h3>Articles / prestations</h3>{form.lines.map((line, index) => <div className={`proforma-line ${showLineValidation && index === form.lines.length - 1 && !isLineComplete(line) ? "proforma-line-invalid" : ""}`} key={index}>
+          <label>Description<input required aria-invalid={showLineValidation && index === form.lines.length - 1 && !String(line.description || "").trim()} value={line.description} onChange={(event) => setLine(index, "description", event.target.value)} /></label>
+          <label>Quantité<input required aria-invalid={showLineValidation && index === form.lines.length - 1 && (String(line.quantity ?? "").trim() === "" || Number(line.quantity) <= 0)} type="number" min="1" step="1" value={line.quantity} onChange={(event) => setLine(index, "quantity", event.target.value)} /></label>
+          <label>Prix unitaire<input required aria-invalid={showLineValidation && index === form.lines.length - 1 && (String(line.unitPrice ?? "").trim() === "" || Number(line.unitPrice) < 0)} type="number" min="0" step="0.01" value={line.unitPrice} onChange={(event) => setLine(index, "unitPrice", event.target.value)} /></label>
           <TableAction icon="delete" iconOnly danger label={`Supprimer la ligne ${index + 1}`} onClick={() => setForm((current) => ({ ...current, lines: current.lines.length > 1 ? current.lines.filter((_, i) => i !== index) : current.lines }))} disabled={form.lines.length <= 1} />
-        </div>)}<TableAction icon="add" iconOnly label="Ajouter une ligne" onClick={() => setForm((current) => ({ ...current, lines: [...current.lines, createInvoiceLineDraft()] }))} /><strong className="proforma-total">Total estimé : {money(total, form.currency)}</strong></div>
+          {showLineValidation && index === form.lines.length - 1 && !isLineComplete(line) && <p className="form-validation-message line-validation-message">Renseignez la description, la quantité et le prix unitaire avant d’ajouter une ligne.</p>}
+        </div>)}<TableAction icon="add" iconOnly label="Ajouter une ligne" onClick={addLine} /><strong className="proforma-total">Total estimé : {money(total, form.currency)}</strong></div>
         <label className="invoice-form-field invoice-form-wide">Notes<textarea rows="3" value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} /></label>
       </form>
     </OverlayDialog>
