@@ -1,5 +1,6 @@
 const { Prisma } = require("@prisma/client");
 const { paginateResult } = require("../utils/pagination");
+const { sendCashSessionNotification } = require("./pushNotificationsService");
 
 function businessDate(value = new Date()) {
   const source = value instanceof Date ? value : new Date(`${value}T00:00:00.000Z`);
@@ -60,6 +61,7 @@ async function openSession(prisma, userId, data = {}, workspaceId) {
   const openingBalance = Number(data.openingBalance || 0);
   const openingBalances = data.openingBalances && typeof data.openingBalances === "object" ? data.openingBalances : { [currency]: openingBalance };
   const session = await prisma.cashRegisterSession.create({ data: { workspaceId, userId, businessDate: day, currency, openingBalance: new Prisma.Decimal(openingBalance), openingBalances, notes: data.notes || null }, include });
+  void sendCashSessionNotification(prisma, session, "opened", userId).catch(() => {});
   return serializeSession(session);
 }
 
@@ -163,6 +165,7 @@ async function closeSession(prisma, id, userId, data = {}, workspaceId) {
     return [String(currency).toUpperCase(), numericAmount];
   })) : { [session.currency || "USD"]: closingBalance };
   const updated = await prisma.cashRegisterSession.update({ where: { id }, data: { status: "closed", closedAt: new Date(), closingBalance, closingBalances, expectedBalance: current.expectedBalance, expectedBalances: current.expectedBalances, notes: data.notes ?? session.notes }, include });
+  void sendCashSessionNotification(prisma, updated, "closed", userId).catch(() => {});
   return serializeSession(updated);
 }
 

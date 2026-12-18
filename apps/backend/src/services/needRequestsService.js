@@ -1,5 +1,6 @@
 const { Prisma } = require("@prisma/client");
 const { paginateResult } = require("../utils/pagination");
+const { sendNeedRequestSubmittedNotification } = require("./pushNotificationsService");
 
 function needRequestNumber(year, sequence) {
   return `EB-${year}-${String(sequence).padStart(5, "0")}`;
@@ -89,11 +90,12 @@ async function deleteNeedRequest(prisma, id, workspaceId) {
   return current;
 }
 
-async function submitNeedRequest(prisma, id, workspaceId) {
+async function submitNeedRequest(prisma, id, workspaceId, excludedUserId = null) {
   const current = await prisma.needRequest.findFirst({ where: { id, workspaceId } });
   if (!current) return null;
   if (!["draft", "rejected"].includes(current.status)) throw new Error("Seul un état de besoins en brouillon ou rejeté peut être soumis.");
   const updated = await prisma.needRequest.update({ where: { id }, data: { status: "submitted", submittedAt: new Date() }, include });
+  void sendNeedRequestSubmittedNotification(prisma, updated, excludedUserId).catch(() => {});
   return serialize(updated);
 }
 

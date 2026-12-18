@@ -60,3 +60,27 @@ export function formatAmount(value, currency = "USD") {
     Number(value || 0),
   );
 }
+
+export function getNeedRequests(apiUrl, token) {
+  return request(apiUrl, "/api/need-requests", { token });
+}
+
+export function createNeedRequest(apiUrl, token, data) {
+  return request(apiUrl, "/api/need-requests", { token, method: "POST", body: data });
+}
+
+export function updateNeedRequest(apiUrl, token, id, data) {
+  return request(apiUrl, `/api/need-requests/${id}`, { token, method: "PATCH", body: data });
+}
+
+export function submitNeedRequest(apiUrl, token, id) {
+  return request(apiUrl, `/api/need-requests/${id}/submit`, { token, method: "POST" });
+}
+
+export function validateNeedRequest(apiUrl, token, id) {
+  return request(apiUrl, `/api/need-requests/${id}/validate`, { token, method: "POST" });
+}
+
+export function rejectNeedRequest(apiUrl, token, id, reason) {
+  return request(apiUrl, `/api/need-requests/${id}/reject`, { token, method: "POST", body: { reason } });
+}

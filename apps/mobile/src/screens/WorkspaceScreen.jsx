@@ -22,6 +22,7 @@ import { OrderDetailScreen } from "./OrderDetailScreen";
 import { DashboardScreen } from "./DashboardScreen";
 import { OrdersDashboardScreen } from "./OrdersDashboardScreen";
 import { InvoiceDetailScreen } from "./InvoiceDetailScreen";
+import { NeedRequestsScreen } from "./NeedRequestsScreen";
 import { UserSettingsModal } from "../components/UserSettingsModal";
 import { UserProfileModal } from "../components/UserProfileModal";
 import { useThemeStyles } from "../styles";
@@ -33,6 +34,7 @@ const tabLabels = {
   invoices: "Factures",
   orders: "Commandes",
   cash: "Caisse",
+  needRequests: "États de besoins",
 };
 
 export function WorkspaceScreen({
@@ -246,6 +248,7 @@ export function WorkspaceScreen({
           />
         ),
         cash: <CashScreen apiUrl={apiUrl} token={token} />,
+        needRequests: <NeedRequestsScreen apiUrl={apiUrl} token={token} role={user?.role} />,
       }[view]
     );
   const title =
@@ -283,6 +286,8 @@ export function WorkspaceScreen({
     setMoreOpen(false);
     if (action === "clients" && user?.role !== "order_operator")
       setRoute({ type: "tab", view: "clients" });
+    if (action === "needRequests" && user?.role !== "order_operator")
+      setRoute({ type: "tab", view: "needRequests" });
     if (action === "settings") setSettingsOpen(true);
   }
   const activeTabIconStyle = { borderRadius: 15, overflow: "visible" };
@@ -415,6 +420,7 @@ export function WorkspaceScreen({
               >
                 <Text style={styles.moreActionText}>Clients</Text>
               </Pressable>
+              {user?.role !== "order_operator" ? <Pressable style={styles.moreAction} onPress={() => selectMore("needRequests")}><Text style={styles.moreActionText}>États de besoins</Text></Pressable> : null}
               <Pressable
                 style={styles.moreAction}
                 onPress={() => selectMore("settings")}

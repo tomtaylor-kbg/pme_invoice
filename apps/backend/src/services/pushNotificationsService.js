@@ -40,6 +40,37 @@ async function findOrderManagerIds(prisma, workspaceId) {
     .map(({ id }) => id);
 }
 
+async function findWorkspaceUserIds(prisma, workspaceId, allowedRoles) {
+  const users = await prisma.user.findMany({
+    where: {
+      memberships: {
+        some: {
+          workspaceId,
+          status: "active",
+          workspace: { status: "active" }
+        }
+      }
+    },
+    select: {
+      id: true,
+      role: true,
+      memberships: {
+        where: { status: "active", workspace: { status: "active" } },
+        select: { workspaceId: true, role: true }
+      }
+    }
+  });
+
+  return users.filter((user) => {
+    const membership = (user.memberships || []).find((item) => item.workspaceId === workspaceId);
+    if (!membership) return false;
+    const role = user.memberships.length === 1 && membership.role === "order_operator" && user.role && user.role !== "order_operator"
+      ? user.role
+      : membership.role;
+    return allowedRoles.includes(role);
+  }).map(({ id }) => id);
+}
+
 async function sendPushNotification(prisma, userId, notification, data = {}) {
   if (!userId || typeof fetch !== "function") return 0;
   const tokens = await prisma.pushToken.findMany({ where: { userId, enabled: true }, select: { token: true } });
@@ -97,4 +128,39 @@ async function sendNewOrderNotification(prisma, order, excludedUserId = null) {
   })));
 }
 
-module.exports = { sendOrderAssignmentNotification, sendOrderResumeNotification, sendOrderStatusNotification, sendOrderManagerStatusNotification, sendNewOrderNotification, sendTestPushNotification };
+async function sendWorkspaceNotification(prisma, workspaceId, allowedRoles, notification, data = {}, excludedUserId = null) {
+  if (!workspaceId) return;
+  const userIds = await findWorkspaceUserIds(prisma, workspaceId, allowedRoles);
+  await Promise.all(userIds.filter((userId) => userId !== excludedUserId).map((userId) => sendPushNotification(prisma, userId, notification, data)));
+}
+
+async function sendNeedRequestSubmittedNotification(prisma, needRequest, excludedUserId = null) {
+  return sendWorkspaceNotification(
+    prisma,
+    needRequest.workspaceId,
+    ["admin", "director"],
+    { title: "État de besoins soumis", body: `${needRequest.number} a été soumis pour validation.`, type: "need_request_submitted" },
+    { type: "need_request_submitted", needRequestId: needRequest.id },
+    excludedUserId
+  );
+}
+
+async function sendCashSessionNotification(prisma, session, action, excludedUserId = null) {
+  const label = action === "opened" ? "ouverte" : "fermée";
+  const date = session.businessDate instanceof Date
+    ? session.businessDate.toISOString().slice(0, 10)
+    : session.businessDate || "la journée";
+  const balances = action === "closed" && session.closingBalances
+    ? ` · ${Object.entries(session.closingBalances).map(([currency, amount]) => `${currency} ${Number(amount || 0).toLocaleString("fr-FR")}`).join(" · ")}`
+    : ` en ${session.currency || "USD"}`;
+  return sendWorkspaceNotification(
+    prisma,
+    session.workspaceId,
+    ["admin", "director", "cashier"],
+    { title: `Session de caisse ${label}`, body: `La caisse du ${date} a été ${label}.${balances}`, type: `cash_session_${action}` },
+    { type: `cash_session_${action}`, sessionId: session.id },
+    excludedUserId
+  );
+}
+
+module.exports = { sendOrderAssignmentNotification, sendOrderResumeNotification, sendOrderStatusNotification, sendOrderManagerStatusNotification, sendNewOrderNotification, sendNeedRequestSubmittedNotification, sendCashSessionNotification, sendTestPushNotification };
