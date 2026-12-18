@@ -60,6 +60,49 @@ export function isoDateFromUtcDate(date) {
   return date.toISOString().slice(0, 10);
 }
 
+export function invoicePeriodBounds(period, referenceDate = new Date()) {
+  const date = new Date(referenceDate);
+  if (Number.isNaN(date.getTime()) || period === "all") return null;
+  const day = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  let from = new Date(day);
+  let to = new Date(day);
+
+  if (period === "2days") {
+    from.setUTCDate(from.getUTCDate() - 1);
+  } else if (period === "week") {
+    const daysSinceMonday = (day.getUTCDay() + 6) % 7;
+    from.setUTCDate(from.getUTCDate() - daysSinceMonday);
+    to = new Date(from);
+    to.setUTCDate(to.getUTCDate() + 6);
+  } else if (period === "month") {
+    from = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), 1));
+    to = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 0));
+  } else {
+    return null;
+  }
+
+  return { from: isoDateFromUtcDate(from), to: isoDateFromUtcDate(to) };
+}
+
+export function invoiceGroupKey(invoice, grouping = "none") {
+  const value = invoice?.issueDate || invoice?.createdAt;
+  const date = new Date(value);
+  if (grouping === "none" || Number.isNaN(date.getTime())) return "all";
+  const day = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  if (grouping === "day") return isoDateFromUtcDate(day);
+  if (grouping === "month") return `${day.getUTCFullYear()}-${String(day.getUTCMonth() + 1).padStart(2, "0")}`;
+  const monday = (day.getUTCDay() + 6) % 7;
+  day.setUTCDate(day.getUTCDate() - monday);
+  return isoDateFromUtcDate(day);
+}
+
+export function invoiceGroupLabel(key, grouping = "none") {
+  if (grouping === "month") return monthLabel(key);
+  if (grouping === "week") return `Semaine du ${formatISODate(key)}`;
+  if (grouping === "day") return formatISODate(key);
+  return "Toutes les factures";
+}
+
 export function toMoneyValue(value) {
   const number = Number(value || 0);
   return Number.isFinite(number) ? number : 0;

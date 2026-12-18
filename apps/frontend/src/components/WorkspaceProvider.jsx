@@ -482,7 +482,7 @@ export function WorkspaceProvider({ children }) {
       ]);
       const clients = clientsPayload?.items || clientsPayload || [];
       const invoicesPayload = ["admin", "director", "cashier"].includes(effectiveRole)
-        ? await getInvoices(currentToken, { page: 1, pageSize: 100 })
+        ? await getInvoices(currentToken)
         : [];
       const invoices = invoicesPayload?.items || invoicesPayload || [];
       const users = ["admin", "director"].includes(effectiveRole) ? await getUsers(currentToken) : [];

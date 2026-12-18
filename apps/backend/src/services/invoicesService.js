@@ -123,6 +123,19 @@ function inferUnpaidStatus(invoice) {
   return invoice.dueDate < cutoff ? "overdue" : "sent";
 }
 
+function invoiceDateWhere(filters = {}) {
+  const dateFilter = {};
+  if (filters.issueFrom && !Number.isNaN(new Date(`${filters.issueFrom}T00:00:00.000Z`).getTime())) {
+    dateFilter.gte = new Date(`${filters.issueFrom}T00:00:00.000Z`);
+  }
+  if (filters.issueTo && !Number.isNaN(new Date(`${filters.issueTo}T00:00:00.000Z`).getTime())) {
+    const exclusiveTo = new Date(`${filters.issueTo}T00:00:00.000Z`);
+    exclusiveTo.setUTCDate(exclusiveTo.getUTCDate() + 1);
+    dateFilter.lt = exclusiveTo;
+  }
+  return Object.keys(dateFilter).length ? { issueDate: dateFilter } : {};
+}
+
 async function syncInvoicePaymentStatus(prisma, invoiceId, workspaceId) {
   let invoice;
   try {
@@ -181,6 +194,8 @@ async function syncOverdueInvoices(prisma, workspaceId) {
 async function listInvoices(prisma, workspaceId, pagination = null, filters = {}) {
   await syncOverdueInvoices(prisma, workspaceId);
   const where = { ...(workspaceId ? { workspaceId } : {}) };
+  if (["USD", "CDF"].includes(String(filters.currency || "").toUpperCase())) where.currency = String(filters.currency).toUpperCase();
+  Object.assign(where, invoiceDateWhere(filters));
   if (filters.status && ["draft", "sent", "overdue", "paid", "cancelled"].includes(filters.status)) where.status = filters.status;
   if (filters.clientId) where.clientId = filters.clientId;
   const search = String(filters.search || "").trim();
@@ -214,15 +229,18 @@ async function listInvoices(prisma, workspaceId, pagination = null, filters = {}
   return pagination ? paginateResult(items, await countPromise, pagination) : items;
 }
 
-async function getInvoiceSummary(prisma, workspaceId) {
+async function getInvoiceSummary(prisma, workspaceId, filters = {}) {
   await syncOverdueInvoices(prisma, workspaceId);
+  const where = { ...(workspaceId ? { workspaceId } : {}) };
+  if (["USD", "CDF"].includes(String(filters.currency || "").toUpperCase())) where.currency = String(filters.currency).toUpperCase();
+  Object.assign(where, invoiceDateWhere(filters));
   const groups = await prisma.invoice.groupBy({
     by: ["status", "currency"],
-    where: workspaceId ? { workspaceId } : undefined,
+    where,
     _count: { _all: true },
     _sum: { total: true }
   });
-  const summary = { total: 0, amounts: {}, statuses: {} };
+  const summary = { total: 0, amounts: {}, collectedAmounts: {}, statuses: {} };
   for (const group of groups) {
     const status = group.status || "unknown";
     const currency = group.currency || "USD";
@@ -233,6 +251,30 @@ async function getInvoiceSummary(prisma, workspaceId) {
     summary.statuses[status] ||= { count: 0, amounts: {} };
     summary.statuses[status].count += count;
     summary.statuses[status].amounts[currency] = Number(summary.statuses[status].amounts[currency] || 0) + amount;
+  }
+
+  // Le montant encaissé doit provenir des paiements, et non du total des factures.
+  // On ne retient que les factures payées ou ayant reçu un acompte, hors annulées.
+  if (prisma.invoice.findMany) {
+    try {
+      const invoices = await prisma.invoice.findMany({
+        where,
+        select: {
+          status: true,
+          currency: true,
+          payments: { select: { amount: true } }
+        }
+      });
+      for (const invoice of invoices) {
+        if (!["paid", "sent", "overdue"].includes(invoice.status)) continue;
+        const paid = (invoice.payments || []).reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+        if (paid <= 0) continue;
+        const currency = invoice.currency || "USD";
+        summary.collectedAmounts[currency] = Number(summary.collectedAmounts[currency] || 0) + paid;
+      }
+    } catch (error) {
+      if (!isMissingPaymentTableError(error)) throw error;
+    }
   }
   return summary;
 }

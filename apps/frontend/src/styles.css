@@ -1638,6 +1638,10 @@ button:disabled {
   box-shadow: none;
 }
 
+.invoices-page .list-filters .filters-grid {
+  grid-template-columns: minmax(280px, 2fr) repeat(5, minmax(125px, 1fr));
+}
+
 .list-filters .filter-field {
   min-width: 0;
 }
@@ -2948,6 +2952,42 @@ tbody tr:hover {
 
 .entity-list-panel>.table-shell table {
   min-width: 900px;
+}
+
+.grouped-invoice-panel .invoice-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 58px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-alt);
+}
+
+.grouped-invoice-panel .invoice-group-header > div {
+  min-width: 0;
+}
+
+.grouped-invoice-panel .invoice-group-header h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 1rem;
+  line-height: 1.25;
+}
+
+.grouped-invoice-panel .invoice-group-header span {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: .82rem;
+}
+
+.grouped-invoice-panel .invoice-group-header > strong {
+  flex: 0 0 auto;
+  color: var(--text);
+  font-size: .92rem;
+  text-align: right;
 }
 
 .entity-list-panel>.table-shell th,
@@ -7524,6 +7564,20 @@ tbody tr:hover {
   .list-filters,
   .cash-filters {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .invoices-page .list-filters .filters-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .grouped-invoice-panel .invoice-group-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .grouped-invoice-panel .invoice-group-header > strong {
+    text-align: left;
   }
 
   .list-filters {

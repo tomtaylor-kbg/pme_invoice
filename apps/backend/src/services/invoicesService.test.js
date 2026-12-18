@@ -17,6 +17,7 @@ test("getInvoiceSummary agrège les montants par statut et devise", async () => 
   assert.deepEqual(await getInvoiceSummary(prisma), {
     total: 3,
     amounts: { USD: 190 },
+    collectedAmounts: {},
     statuses: {
       paid: { count: 2, amounts: { USD: 150 } },
       overdue: { count: 1, amounts: { USD: 40 } }

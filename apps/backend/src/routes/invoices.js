@@ -10,7 +10,7 @@ function createInvoicesRouter({ prisma, requireAuth, requireWorkspace }) {
 
   router.get("/", requireRole("admin", "director", "cashier"), async (req, res, next) => {
     try {
-      res.json(await listInvoices(prisma, req.workspace.id, parsePagination(req.query), { search: req.query.search, status: req.query.status, clientId: req.query.clientId }));
+      res.json(await listInvoices(prisma, req.workspace.id, parsePagination(req.query), { search: req.query.search, status: req.query.status, clientId: req.query.clientId, currency: req.query.currency, issueFrom: req.query.issueFrom, issueTo: req.query.issueTo }));
     } catch (error) {
       next(error);
     }
@@ -18,7 +18,7 @@ function createInvoicesRouter({ prisma, requireAuth, requireWorkspace }) {
 
   router.get("/summary", requireRole("admin", "director", "cashier"), async (req, res, next) => {
     try {
-      res.json(await getInvoiceSummary(prisma, req.workspace.id));
+      res.json(await getInvoiceSummary(prisma, req.workspace.id, { currency: req.query.currency, issueFrom: req.query.issueFrom, issueTo: req.query.issueTo }));
     } catch (error) {
       next(error);
     }

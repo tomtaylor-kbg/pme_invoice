@@ -79,9 +79,9 @@ export function InvoiceSummary({ summary }) {
           <Text style={styles.muted}>En retard</Text>
         </View>
       </View>
-      {Object.entries(summary?.amounts || {}).map(([currency, amount]) => (
+      {Object.entries(summary?.collectedAmounts || {}).map(([currency, amount]) => (
         <Text style={styles.summaryAmount} key={currency}>
-          Montant total · {formatAmount(amount, currency)}
+          Montant encaissé · {formatAmount(amount, currency)}
         </Text>
       ))}
     </View>

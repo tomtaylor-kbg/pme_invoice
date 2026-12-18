@@ -23,6 +23,9 @@ import {
   downloadTextFile,
   localDateStamp,
   formatDate,
+  invoiceGroupKey,
+  invoiceGroupLabel,
+  invoicePeriodBounds,
   money,
   suggestInvoiceNumber,
   toMoneyValue
@@ -66,6 +69,9 @@ export function InvoicesPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState(searchParams.get("status") || "all");
   const [clientFilter, setClientFilter] = useState("all");
+  const [currencyFilter, setCurrencyFilter] = useState("all");
+  const [periodFilter, setPeriodFilter] = useState("all");
+  const [grouping, setGrouping] = useState("none");
   const [invoiceConfirmation, setInvoiceConfirmation] = useState(null);
 
   const isEditing = editor.kind === "invoice" && Boolean(editor.id);
@@ -150,6 +156,12 @@ export function InvoicesPage() {
     if (clientFilter !== "all" && invoice.clientId !== clientFilter) {
       return false;
     }
+    if (currencyFilter !== "all" && (invoice.currency || "USD") !== currencyFilter) return false;
+    const period = invoicePeriodBounds(periodFilter);
+    if (period) {
+      const issueDate = String(invoice.issueDate || invoice.createdAt || "").slice(0, 10);
+      if (issueDate < period.from || issueDate > period.to) return false;
+    }
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase();
       const numMatch = String(invoice.number || "").toLowerCase().includes(query);
@@ -161,6 +173,37 @@ export function InvoicesPage() {
     }
     return true;
   });
+
+  const groupedInvoices = Array.from(filteredInvoices.reduce((groups, invoice) => {
+    const key = invoiceGroupKey(invoice, grouping);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(invoice);
+    return groups;
+  }, new Map()).entries());
+
+  function invoiceTableRow(invoice) {
+    return [
+      <div className="table-primary-cell"><strong>{invoiceDisplayLabel(invoice)}</strong><small>{invoice.client?.clientType === "company" ? invoice.client.company : [invoice.client?.firstName, invoice.client?.lastName].filter(Boolean).join(" ") || invoice.client?.company || "Client"}</small>{(invoice.deliveryNotes || []).map((note) => <small key={note.id} className="document-link-label">BL lié : {note.number}</small>)}</div>,
+      formatDate(invoice.issueDate),
+      invoice.creator?.name || invoice.creator?.email || "—",
+      <span className={`badge ${invoiceListStatus(invoice)}`}>{invoicePaymentStatusLabel(invoice)}</span>,
+      invoice.payments?.length ? `${invoice.payments.length} paiement${invoice.payments.length > 1 ? "s" : ""}` : "Aucun paiement",
+      <strong>{money(invoice.total, invoice.currency)}</strong>,
+      money(invoice.amountPaid ?? 0, invoice.currency),
+      money(invoice.balanceDue ?? invoice.total ?? 0, invoice.currency),
+      <div className="table-row-actions invoice-table-actions"><TableAction icon="open" label="Ouvrir" onClick={() => openInvoicePdf(invoice)} />{canManageInvoices && <details className="invoice-actions-menu" onToggle={keepInvoiceActionMenuExclusive}><summary aria-label={`Autres actions pour ${invoiceDisplayLabel(invoice)}`} title="Autres actions">⋯</summary><div className="invoice-actions-popover">{invoice.status !== "cancelled" && invoiceSettlementStatus(invoice) !== "paid" && <button type="button" onClick={() => beginEditInvoice(invoice)}>Modifier</button>}<button type="button" onClick={() => beginManagePayments(invoice)}>Paiements</button><button type="button" onClick={() => printThermalTicket(invoice)}>Imprimer ticket</button>{canDeleteRecords && invoice.status !== "cancelled" && <button type="button" className="danger" onClick={() => requestInvoiceAction(invoice)}>{invoiceSettlementStatus(invoice) === "paid" || ["sent", "overdue"].includes(invoice.status) ? "Annuler la facture" : "Supprimer la facture"}</button>}</div></details>}</div>
+    ];
+  }
+
+  function groupAmountLabel(invoices) {
+    const amounts = invoices.reduce((result, invoice) => {
+      const currency = invoice.currency || "USD";
+      result[currency] = (result[currency] || 0) + Number(invoice.total || 0);
+      return result;
+    }, {});
+    return ["USD", "CDF"].filter((currency) => amounts[currency] !== undefined)
+      .map((currency) => money(amounts[currency], currency)).join(" · ");
+  }
 
   function exportInvoicesCsv() {
     const filename = `factures-${localDateStamp()}.csv`;
@@ -341,20 +384,36 @@ export function InvoicesPage() {
                   ))}
                 </select>
                 </label>
+                <label className="filter-field">
+                Devise
+                <select className="filter-select" value={currencyFilter} onChange={(e) => setCurrencyFilter(e.target.value)}>
+                  <option value="all">Toutes les devises</option>
+                  <option value="USD">USD</option>
+                  <option value="CDF">CDF</option>
+                </select>
+                </label>
+                <label className="filter-field">
+                Période
+                <select className="filter-select" value={periodFilter} onChange={(e) => setPeriodFilter(e.target.value)}>
+                  <option value="all">Toutes les dates</option>
+                  <option value="2days">2 derniers jours</option>
+                  <option value="week">Cette semaine</option>
+                  <option value="month">Ce mois</option>
+                </select>
+                </label>
+                <label className="filter-field">
+                Regrouper par
+                <select className="filter-select" value={grouping} onChange={(e) => setGrouping(e.target.value)}>
+                  <option value="none">Aucun regroupement</option>
+                  <option value="day">Jour</option>
+                  <option value="week">Semaine</option>
+                  <option value="month">Mois</option>
+                </select>
+                </label>
               </div>
             </div>
 
-            {isHydrating ? <DataLoadingState label="Chargement des factures…" className="page-loading-state" /> : filteredInvoices.length > 0 ? <div className="panel entity-list-panel"><Table className="entity-list-table invoices-table" columns={["Facture / Client", "Date", "Créateur·trice", "Statut", "Paiement", "Total", "Encaissé", "Reste dû", "Actions"]} rows={filteredInvoices.map((invoice) => [
-              <div className="table-primary-cell"><strong>{invoiceDisplayLabel(invoice)}</strong><small>{invoice.client?.clientType === "company" ? invoice.client.company : [invoice.client?.firstName, invoice.client?.lastName].filter(Boolean).join(" ") || invoice.client?.company || "Client"}</small>{(invoice.deliveryNotes || []).map((note) => <small key={note.id} className="document-link-label">BL lié : {note.number}</small>)}</div>,
-              formatDate(invoice.issueDate),
-              invoice.creator?.name || invoice.creator?.email || "—",
-              <span className={`badge ${invoiceListStatus(invoice)}`}>{invoicePaymentStatusLabel(invoice)}</span>,
-              invoice.payments?.length ? `${invoice.payments.length} paiement${invoice.payments.length > 1 ? "s" : ""}` : "Aucun paiement",
-              <strong>{money(invoice.total, invoice.currency)}</strong>,
-              money(invoice.amountPaid ?? 0, invoice.currency),
-              money(invoice.balanceDue ?? invoice.total ?? 0, invoice.currency),
-              <div className="table-row-actions invoice-table-actions"><TableAction icon="open" label="Ouvrir" onClick={() => openInvoicePdf(invoice)} />{canManageInvoices && <details className="invoice-actions-menu" onToggle={keepInvoiceActionMenuExclusive}><summary aria-label={`Autres actions pour ${invoiceDisplayLabel(invoice)}`} title="Autres actions">⋯</summary><div className="invoice-actions-popover">{invoice.status !== "cancelled" && invoiceSettlementStatus(invoice) !== "paid" && <button type="button" onClick={() => beginEditInvoice(invoice)}>Modifier</button>}<button type="button" onClick={() => beginManagePayments(invoice)}>Paiements</button><button type="button" onClick={() => printThermalTicket(invoice)}>Imprimer ticket</button>{canDeleteRecords && invoice.status !== "cancelled" && <button type="button" className="danger" onClick={() => requestInvoiceAction(invoice)}>{invoiceSettlementStatus(invoice) === "paid" || ["sent", "overdue"].includes(invoice.status) ? "Annuler la facture" : "Supprimer la facture"}</button>}</div></details>}</div>
-            ])} /></div> : <div className="empty-card-state">Aucune facture ne correspond à vos critères.</div>}
+            {isHydrating ? <DataLoadingState label="Chargement des factures…" className="page-loading-state" /> : filteredInvoices.length > 0 ? groupedInvoices.map(([key, invoices]) => <section className={`panel entity-list-panel${grouping !== "none" ? " grouped-invoice-panel" : ""}`} key={key}>{grouping !== "none" && <div className="invoice-group-header"><div><h2>{invoiceGroupLabel(key, grouping)}</h2><span>{invoices.length} facture{invoices.length > 1 ? "s" : ""}</span></div><strong>{groupAmountLabel(invoices)}</strong></div>}<Table className="entity-list-table invoices-table" columns={["Facture / Client", "Date", "Créateur·trice", "Statut", "Paiement", "Total", "Encaissé", "Reste dû", "Actions"]} rows={invoices.map(invoiceTableRow)} /></section>) : <div className="empty-card-state">Aucune facture ne correspond à vos critères.</div>}
         </section>
       </div>
 
