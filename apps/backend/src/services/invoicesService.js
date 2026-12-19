@@ -136,6 +136,16 @@ function invoiceDateWhere(filters = {}) {
   return Object.keys(dateFilter).length ? { issueDate: dateFilter } : {};
 }
 
+function invoicePaymentStatus(invoice = {}) {
+  if (invoice.status === "cancelled") return "cancelled";
+  const total = Number(invoice.total || 0);
+  const amountPaid = Number(invoice.amountPaid || 0);
+  const balanceDue = Math.max(0, total - amountPaid);
+  if (balanceDue <= 0 || invoice.status === "paid") return "paid";
+  if (amountPaid > 0) return "partial";
+  return "unpaid";
+}
+
 async function syncInvoicePaymentStatus(prisma, invoiceId, workspaceId) {
   let invoice;
   try {
@@ -208,6 +218,37 @@ async function listInvoices(prisma, workspaceId, pagination = null, filters = {}
     { client: { is: { lastName: { contains: search, mode: "insensitive" } } } },
     { client: { is: { company: { contains: search, mode: "insensitive" } } } }
   ];
+
+  const paymentStatus = ["unpaid", "partial", "paid"].includes(filters.paymentStatus)
+    ? filters.paymentStatus
+    : null;
+
+  if (paymentStatus) {
+    let filteredInvoices;
+    try {
+      filteredInvoices = await prisma.invoice.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        select: invoiceListSelect(prisma)
+      });
+    } catch (error) {
+      if (!isMissingPaymentTableError(error)) {
+        throw error;
+      }
+      filteredInvoices = await prisma.invoice.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        select: invoiceListSelect(prisma, false)
+      });
+    }
+
+    const filteredItems = filteredInvoices
+      .map(serializeInvoiceList)
+      .filter((invoice) => invoicePaymentStatus(invoice) === paymentStatus);
+    if (!pagination) return filteredItems;
+    const pageItems = filteredItems.slice(pagination.skip, pagination.skip + pagination.take);
+    return paginateResult(pageItems, filteredItems.length, pagination);
+  }
 
   let invoices;
   const countPromise = pagination ? prisma.invoice.count({ where }) : null;
