@@ -37,6 +37,11 @@ jest.mock("../src/storage", () => ({
 jest.mock("../src/notifications", () => ({
   registerForPushNotifications: jest.fn(),
   removePushToken: jest.fn(),
+  createNotificationIntentQueue: () => ({
+    receive: jest.fn(() => null),
+    takeForSession: jest.fn(() => null),
+    clearSession: jest.fn(),
+  }),
 }));
 
 jest.mock("../src/screens/WorkspaceScreen", () => ({

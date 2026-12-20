@@ -14,6 +14,112 @@ Notifications.setNotificationHandler({
   }),
 });
 
+const ORDER_NOTIFICATION_TYPE = /^order_[a-z0-9_]+$/;
+const NAVIGATION_NOTIFICATION_TYPES = new Set([
+  "need_request_submitted",
+  "cash_session_opened",
+  "cash_session_closed",
+]);
+
+function nonEmptyString(value) {
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  const normalized = String(value).trim();
+  return normalized || null;
+}
+
+function notificationPayload(response) {
+  return response?.notification?.request?.content?.data || response?.data || {};
+}
+
+export function normalizeNotificationIntent(response) {
+  const data = notificationPayload(response);
+  const type = nonEmptyString(data.type);
+  if (!type || type === "test_notification") return null;
+
+  let expectedIdKey = null;
+  let normalizedType = null;
+  if (ORDER_NOTIFICATION_TYPE.test(type)) {
+    expectedIdKey = "orderId";
+    normalizedType = "order";
+  } else if (type === "need_request_submitted") {
+    expectedIdKey = "needRequestId";
+    normalizedType = "need_request";
+  } else if (NAVIGATION_NOTIFICATION_TYPES.has(type)) {
+    expectedIdKey = "sessionId";
+    normalizedType = "cash_session";
+  } else {
+    return null;
+  }
+
+  const id = nonEmptyString(data[expectedIdKey]);
+  if (!id) return null;
+
+  return {
+    type: normalizedType,
+    id,
+    workspaceId: nonEmptyString(data.workspaceId),
+  };
+}
+
+function notificationKey(response, intent) {
+  const identifier = nonEmptyString(response?.notification?.request?.identifier);
+  if (identifier) return `expo:${identifier}`;
+
+  const notification = response?.notification || {};
+  const content = notification.request?.content || {};
+  return `fallback:${JSON.stringify({
+    type: intent.type,
+    id: intent.id,
+    workspaceId: intent.workspaceId,
+    title: content.title || null,
+    body: content.body || null,
+    date: notification.date || null,
+  })}`;
+}
+
+export function createNotificationIntentQueue({ maxSeen = 100, maxPending = 20 } = {}) {
+  const seenKeys = new Set();
+  const seenOrder = [];
+  const pending = [];
+  let sessionKey = null;
+
+  function remember(key) {
+    if (seenKeys.has(key)) return false;
+    seenKeys.add(key);
+    seenOrder.push(key);
+    while (seenOrder.length > maxSeen) {
+      seenKeys.delete(seenOrder.shift());
+    }
+    return true;
+  }
+
+  return {
+    receive(response) {
+      const intent = normalizeNotificationIntent(response);
+      if (!intent) return null;
+      const key = notificationKey(response, intent);
+      if (!remember(key)) return null;
+      pending.push(intent);
+      while (pending.length > maxPending) pending.shift();
+      return intent;
+    },
+    takeForSession(nextSessionKey) {
+      const normalizedSessionKey = nonEmptyString(nextSessionKey);
+      if (!normalizedSessionKey) return null;
+      if (sessionKey && sessionKey !== normalizedSessionKey) pending.length = 0;
+      sessionKey = normalizedSessionKey;
+      return pending.shift() || null;
+    },
+    clearSession() {
+      sessionKey = null;
+      pending.length = 0;
+    },
+    pendingCount() {
+      return pending.length;
+    },
+  };
+}
+
 async function ensureNotificationPermissions() {
   if (Platform.OS === "web") return false;
   if (Platform.OS === "android") {

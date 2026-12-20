@@ -22,6 +22,7 @@ import {
   setStoredValue,
 } from "./src/storage";
 import {
+  createNotificationIntentQueue,
   registerForPushNotifications,
   removePushToken,
 } from "./src/notifications";
@@ -121,13 +122,38 @@ function AppContent() {
     error: "",
     errorKind: "service",
   });
-  const [notificationOrderId, setNotificationOrderId] = useState(null);
+  const [notificationIntent, setNotificationIntent] = useState(null);
   const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
   const pushTokenRef = useRef(null);
   const inFlightPushRegistrationsRef = useRef(new Set());
   const logoutInFlightRef = useRef(false);
   const sessionGenerationRef = useRef(0);
   const activeSessionTokenRef = useRef("");
+  const notificationIntentRef = useRef(null);
+  const notificationQueueRef = useRef(null);
+  const previousNotificationSessionRef = useRef("");
+  if (!notificationQueueRef.current) {
+    notificationQueueRef.current = createNotificationIntentQueue();
+  }
+
+  function deliverNextNotificationIntent() {
+    if (notificationIntentRef.current || !activeSessionTokenRef.current) return;
+    const nextIntent = notificationQueueRef.current.takeForSession(activeSessionTokenRef.current);
+    if (!nextIntent) return;
+    notificationIntentRef.current = nextIntent;
+    setNotificationIntent(nextIntent);
+  }
+
+  function handleNotificationResponse(response) {
+    if (!notificationQueueRef.current.receive(response)) return;
+    deliverNextNotificationIntent();
+  }
+
+  function handleNotificationHandled() {
+    notificationIntentRef.current = null;
+    setNotificationIntent(null);
+    deliverNextNotificationIntent();
+  }
 
   function handlePushTokenRegistered(
     pushToken,
@@ -251,9 +277,33 @@ function AppContent() {
     void restoreSession();
     return () => {
       active = false;
-      subscription.remove();
     };
   }, [bootstrapAttempt]);
+
+  useEffect(() => {
+    const subscription = Notifications.addNotificationResponseReceivedListener(
+      handleNotificationResponse,
+    );
+    Notifications.getLastNotificationResponseAsync()
+      .then(handleNotificationResponse)
+      .catch(() => {});
+    return () => subscription.remove();
+  }, []);
+
+  useEffect(() => {
+    const sessionToken = bootstrap.session?.token || "";
+    const previousSessionToken = previousNotificationSessionRef.current;
+    if (previousSessionToken && sessionToken && previousSessionToken !== sessionToken) {
+      notificationQueueRef.current.clearSession();
+      notificationIntentRef.current = null;
+      setNotificationIntent(null);
+    }
+    previousNotificationSessionRef.current = sessionToken;
+    if (sessionToken) {
+      activeSessionTokenRef.current = sessionToken;
+      deliverNextNotificationIntent();
+    }
+  }, [bootstrap.session?.token]);
 
   useEffect(() => {
     if (bootstrap.status !== "error") return undefined;
@@ -278,18 +328,6 @@ function AppContent() {
         if (active && sessionGenerationRef.current === generation) {
           handlePushTokenRegistered(pushToken, sessionToken);
         }
-      })
-      .catch(() => {});
-    const subscription = Notifications.addNotificationResponseReceivedListener(
-      (response) => {
-        const orderId = response.notification.request.content.data?.orderId;
-        if (orderId) setNotificationOrderId(String(orderId));
-      },
-    );
-    Notifications.getLastNotificationResponseAsync()
-      .then((response) => {
-        const orderId = response?.notification?.request?.content?.data?.orderId;
-        if (active && orderId) setNotificationOrderId(String(orderId));
       })
       .catch(() => {});
     return () => {
@@ -371,6 +409,9 @@ function AppContent() {
         }
       }
       pushTokenRef.current = null;
+      notificationQueueRef.current.clearSession();
+      notificationIntentRef.current = null;
+      setNotificationIntent(null);
       if (apiUrl && sessionToken) {
       try {
         await request(apiUrl, "/api/auth/logout", {
@@ -468,8 +509,9 @@ function AppContent() {
           onPushTokenRegistered={handlePushTokenRegistered}
           onClearCache={clearStoredCache}
           onLogout={handleLogout}
-          notificationOrderId={notificationOrderId}
-          onNotificationHandled={() => setNotificationOrderId(null)}
+          notificationOrderId={notificationIntent?.type === "order" ? notificationIntent.id : null}
+          notificationIntent={notificationIntent}
+          onNotificationHandled={handleNotificationHandled}
           appVersion="1.0.0"
         />
       )}
