@@ -1,5 +1,6 @@
 import { render, waitFor } from "@testing-library/react-native";
 import { CashScreen } from "../src/screens/CashScreen";
+import { request } from "../src/api";
 
 jest.mock("../src/api", () => ({
   formatAmount: (amount, currency) => `${amount} ${currency}`,
@@ -35,5 +36,58 @@ describe("CashScreen", () => {
     expect(getAllByText("Solde")).toHaveLength(2);
     expect(getAllByText("25 USD")).toHaveLength(2);
     expect(queryByText("-5 USD")).toBeNull();
+  });
+
+  test("cible la session active depuis une intention de notification", async () => {
+    request.mockImplementation((apiUrl, path) => {
+      if (path === "/api/cash-register/active") return Promise.resolve({ id: "session-1", currency: "USD" });
+      if (path.startsWith("/api/cash-register/reports/daily")) return Promise.resolve({ inTotals: {}, outTotals: {}, depositTotals: {}, totals: {} });
+      if (path.startsWith("/api/cash-register/reports/monthly")) return Promise.resolve({ netTotals: {} });
+      return Promise.resolve({ data: [], pagination: null });
+    });
+    const onNotificationHandled = jest.fn();
+
+    const { getAllByText, getByText } = await render(
+      <CashScreen
+        apiUrl="https://api.example.test"
+        token="token"
+        notificationSessionId="session-1"
+        onNotificationHandled={onNotificationHandled}
+      />,
+    );
+
+    await waitFor(() => expect(getByText("Session ciblée")).toBeTruthy());
+    expect(getAllByText("Session active")).toHaveLength(2);
+    expect(onNotificationHandled).toHaveBeenCalledTimes(1);
+  });
+
+  test("signale une session absente ou inaccessible sans répéter la consommation", async () => {
+    request.mockImplementation((apiUrl, path) => {
+      if (path === "/api/cash-register/active") return Promise.resolve(null);
+      if (path.startsWith("/api/cash-register/reports/daily")) return Promise.resolve({ inTotals: {}, outTotals: {}, depositTotals: {}, totals: {} });
+      if (path.startsWith("/api/cash-register/reports/monthly")) return Promise.resolve({ netTotals: {} });
+      return Promise.resolve({ data: [], pagination: null });
+    });
+    const onNotificationHandled = jest.fn();
+
+    const { getByText, rerender } = await render(
+      <CashScreen
+        apiUrl="https://api.example.test"
+        token="token"
+        notificationSessionId="missing-session"
+        onNotificationHandled={onNotificationHandled}
+      />,
+    );
+
+    await waitFor(() => expect(getByText("Session de caisse introuvable ou inaccessible.")).toBeTruthy());
+    rerender(
+      <CashScreen
+        apiUrl="https://api.example.test"
+        token="token"
+        notificationSessionId="missing-session"
+        onNotificationHandled={onNotificationHandled}
+      />,
+    );
+    expect(onNotificationHandled).toHaveBeenCalledTimes(1);
   });
 });

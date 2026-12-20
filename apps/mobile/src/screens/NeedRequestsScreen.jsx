@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { createNeedRequest, formatAmount, getNeedRequests, getUserFacingError, listItems, rejectNeedRequest, submitNeedRequest, updateNeedRequest, validateNeedRequest } from "../api";
@@ -15,7 +15,7 @@ function todayISO() { return new Date().toISOString().slice(0, 10); }
 function emptyForm(currency = "USD") { return { department: "", category: "achats", purpose: "", issueDate: todayISO(), priority: "normal", currency, notes: "", lines: [{ description: "", quantity: "1", unit: "unité", unitPrice: "" }] }; }
 function isLineComplete(line) { return Boolean(line.description?.trim() && line.quantity && Number(line.quantity) > 0 && line.unitPrice && Number(line.unitPrice) >= 0); }
 
-export function NeedRequestsScreen({ apiUrl, token, role, onPendingCountChange }) {
+export function NeedRequestsScreen({ apiUrl, token, role, onPendingCountChange, notificationNeedRequestId, onNotificationHandled }) {
   const styles = useThemeStyles();
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -27,6 +27,7 @@ export function NeedRequestsScreen({ apiUrl, token, role, onPendingCountChange }
   const [statusFilter, setStatusFilter] = useState("all");
   const [form, setForm] = useState(emptyForm());
   const [confirmation, setConfirmation] = useState(null);
+  const handledNotificationId = useRef("");
   const canCreate = ["admin", "cashier"].includes(role);
   const canValidate = role === "director";
   const canAccess = ["admin", "director", "cashier"].includes(role);
@@ -44,6 +45,23 @@ export function NeedRequestsScreen({ apiUrl, token, role, onPendingCountChange }
   }, [apiUrl, token, canAccess]);
 
   useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => {
+    const id = notificationNeedRequestId ? String(notificationNeedRequestId) : "";
+    if (!id) {
+      handledNotificationId.current = "";
+      return;
+    }
+    if (loading || handledNotificationId.current === id) return;
+    const record = records.find((item) => String(item.id) === id);
+    handledNotificationId.current = id;
+    if (record) {
+      setError("");
+      setDetailRecord(record);
+    } else {
+      setError("État de besoins introuvable ou inaccessible.");
+    }
+    onNotificationHandled?.();
+  }, [notificationNeedRequestId, loading, records, onNotificationHandled]);
   useEffect(() => {
     onPendingCountChange?.(records.filter((record) => record.status === "submitted").length);
   }, [onPendingCountChange, records]);

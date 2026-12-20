@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { formatAmount, getUserFacingError, listItems, request } from "../api";
 import { ListRow, Loading, SectionTitle } from "../components/Common";
@@ -49,13 +49,14 @@ function CashSummary({ daily }) {
   );
 }
 
-export function CashScreen({ apiUrl, token }) {
+export function CashScreen({ apiUrl, token, notificationSessionId, onNotificationHandled }) {
   const styles = useThemeStyles();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [historyPagination, setHistoryPagination] = useState(null);
   const [historyPage, setHistoryPage] = useState(1);
+  const handledNotificationId = useRef("");
   useEffect(() => {
     const today = new Date().toISOString().slice(0, 10);
     const month = today.slice(0, 7);
@@ -80,6 +81,24 @@ export function CashScreen({ apiUrl, token }) {
       .catch((requestError) => setError(getUserFacingError(requestError)))
       .finally(() => setLoading(false));
   }, [apiUrl, token, historyPage]);
+  const targetedSessionId = notificationSessionId ? String(notificationSessionId) : "";
+  const targetedSession = targetedSessionId
+    ? data?.session?.id && String(data.session.id) === targetedSessionId
+      ? { kind: "active", ...data.session }
+      : data?.history?.find((item) => String(item.id) === targetedSessionId)
+        ? { kind: "history", ...data.history.find((item) => String(item.id) === targetedSessionId) }
+        : null
+    : null;
+  useEffect(() => {
+    if (!targetedSessionId) {
+      handledNotificationId.current = "";
+      return;
+    }
+    if (loading || handledNotificationId.current === targetedSessionId) return;
+    handledNotificationId.current = targetedSessionId;
+    if (!targetedSession && !error) setError("Session de caisse introuvable ou inaccessible.");
+    onNotificationHandled?.();
+  }, [targetedSessionId, targetedSession, loading, error, onNotificationHandled]);
   if (loading) return <Loading />;
   if (error)
     return (
@@ -90,6 +109,25 @@ export function CashScreen({ apiUrl, token }) {
   return (
     <ScrollView contentContainerStyle={styles.content}>
       <SectionTitle title="Caisse et rapports" />
+      {targetedSession ? (
+        <View style={styles.reportCard}>
+          <Text style={styles.reportTitle}>Session ciblée</Text>
+          <Text style={styles.cardLabel}>
+            {targetedSession.kind === "active" ? "Session active" : targetedSession.date || "Session clôturée"}
+          </Text>
+          {targetedSession.kind === "history" ? (
+            <Text style={styles.muted}>
+              {Object.entries(targetedSession.closingBalances || {})
+                .map(([currency, amount]) => `${formatAmount(amount, currency)}`)
+                .join(" · ")}
+            </Text>
+          ) : (
+            <Text style={styles.muted}>
+              Devise principale : {targetedSession.currency || "USD"}
+            </Text>
+          )}
+        </View>
+      ) : null}
       <View style={styles.heroCard}>
         <Text style={styles.cardLabel}>Session active</Text>
         <Text style={styles.heroAmount}>

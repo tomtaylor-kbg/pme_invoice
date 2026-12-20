@@ -45,4 +45,54 @@ describe("NeedRequestsScreen", () => {
     await waitFor(() => expect(getNeedRequests).not.toHaveBeenCalled());
     expect(queryByText("Aucun état de besoins pour ce filtre.")).toBeNull();
   });
+
+  test("ouvre la demande ciblée par une intention de notification", async () => {
+    getNeedRequests.mockResolvedValue({
+      items: [{
+        id: "need-1",
+        number: "EB-2026-00001",
+        department: "Administration",
+        issueDate: "2026-12-20T00:00:00.000Z",
+        purpose: "Fournitures",
+        total: 100,
+        currency: "USD",
+        status: "submitted",
+        lines: [],
+      }],
+    });
+    const onNotificationHandled = jest.fn();
+
+    const { getByText } = await render(
+      <NeedRequestsScreen
+        apiUrl="https://api.example.test"
+        token="token"
+        role="director"
+        notificationNeedRequestId="need-1"
+        onNotificationHandled={onNotificationHandled}
+      />,
+    );
+
+    await waitFor(() => expect(getByText("EB-2026-00001")).toBeTruthy());
+    expect(getByText("Fournitures")).toBeTruthy();
+    expect(onNotificationHandled).toHaveBeenCalledTimes(1);
+  });
+
+  test("consomme une demande inexistante sans ouvrir de détail", async () => {
+    getNeedRequests.mockResolvedValue({ items: [] });
+    const onNotificationHandled = jest.fn();
+
+    const { getByText, queryByText } = await render(
+      <NeedRequestsScreen
+        apiUrl="https://api.example.test"
+        token="token"
+        role="director"
+        notificationNeedRequestId="missing-need"
+        onNotificationHandled={onNotificationHandled}
+      />,
+    );
+
+    await waitFor(() => expect(getByText("État de besoins introuvable ou inaccessible.")).toBeTruthy());
+    expect(queryByText("Informations de l’état de besoins")).toBeNull();
+    expect(onNotificationHandled).toHaveBeenCalledTimes(1);
+  });
 });

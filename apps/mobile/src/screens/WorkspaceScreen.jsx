@@ -49,6 +49,7 @@ export function WorkspaceScreen({
   onClearCache,
   onLogout,
   notificationOrderId,
+  notificationIntent,
   onNotificationHandled,
   appVersion,
 }) {
@@ -66,6 +67,7 @@ export function WorkspaceScreen({
   const previousBadgeCount = useRef(null);
   const previousReadyCount = useRef(null);
   const previousOtherCount = useRef(null);
+  const handledNotificationKey = useRef("");
   const badgeScope = useRef("");
   const workspaces = Array.isArray(user?.workspaces) ? user.workspaces : [];
   const currentWorkspace =
@@ -167,11 +169,42 @@ export function WorkspaceScreen({
       setRoute({ type: "order", orderId: order.id, returnRoute: route });
   }
   useEffect(() => {
-    if (notificationOrderId) {
-      openOrder({ id: notificationOrderId });
-      onNotificationHandled?.();
+    if (!notificationIntent && !notificationOrderId) {
+      handledNotificationKey.current = "";
+      return;
     }
-  }, [notificationOrderId]);
+    const intent = notificationIntent || {
+      type: "order",
+      id: notificationOrderId,
+      workspaceId: null,
+    };
+    const intentKey = `${intent.type}:${intent.id}`;
+    if (!intent.id || handledNotificationKey.current === intentKey) return;
+    handledNotificationKey.current = intentKey;
+    if (intent.type === "order") {
+      openOrder({ id: intent.id });
+      onNotificationHandled?.();
+      return;
+    }
+    if (intent.type === "need_request") {
+      if (!canAccessNeedRequests) {
+        onNotificationHandled?.();
+        return;
+      }
+      setRoute({ type: "tab", view: "needRequests" });
+      return;
+    }
+    if (intent.type === "cash_session") {
+      const canAccessCash = ["admin", "director", "accountant", "cashier"].includes(user?.role);
+      if (!canAccessCash) {
+        onNotificationHandled?.();
+        return;
+      }
+      setRoute({ type: "tab", view: "cash" });
+      return;
+    }
+    onNotificationHandled?.();
+  }, [notificationIntent, notificationOrderId, canAccessNeedRequests, user?.role]);
   useEffect(() => {
     if (route.type === "tab" && route.view === "needRequests" && !canAccessNeedRequests) {
       setRoute({ type: "tab", view: "dashboard" });
@@ -258,8 +291,24 @@ export function WorkspaceScreen({
             onClientPress={openClient}
           />
         ),
-        cash: <CashScreen apiUrl={apiUrl} token={token} />,
-        needRequests: <NeedRequestsScreen apiUrl={apiUrl} token={token} role={user?.role} onPendingCountChange={setNeedRequestBadgeCount} />,
+        cash: (
+          <CashScreen
+            apiUrl={apiUrl}
+            token={token}
+            notificationSessionId={notificationIntent?.type === "cash_session" ? notificationIntent.id : null}
+            onNotificationHandled={onNotificationHandled}
+          />
+        ),
+        needRequests: (
+          <NeedRequestsScreen
+            apiUrl={apiUrl}
+            token={token}
+            role={user?.role}
+            onPendingCountChange={setNeedRequestBadgeCount}
+            notificationNeedRequestId={notificationIntent?.type === "need_request" ? notificationIntent.id : null}
+            onNotificationHandled={onNotificationHandled}
+          />
+        ),
       }[view]
     );
   const title =
