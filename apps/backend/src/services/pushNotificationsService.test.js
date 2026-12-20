@@ -36,6 +36,7 @@ async function invokeTestPushRoute(prisma) {
 
 test("une adhésion historique order_operator utilise le rôle global pour notifier le gestionnaire", async (t) => {
   const sentUsers = [];
+  let userQuery;
   const originalFetch = global.fetch;
   t.after(() => {
     global.fetch = originalFetch;
@@ -47,13 +48,16 @@ test("une adhésion historique order_operator utilise le rôle global pour notif
 
   const prisma = {
     user: {
-      findMany: async () => [
+      findMany: async (args) => {
+        userQuery = args;
+        return [
         {
           id: "manager-1",
           role: "order_manager",
           memberships: [{ workspaceId: "bureau-a", role: "order_operator" }]
         }
-      ]
+        ];
+      }
     },
     pushToken: {
       findMany: async ({ where }) => [{ token: `ExpoPushToken[${where.userId}]` }]
@@ -62,11 +66,13 @@ test("une adhésion historique order_operator utilise le rôle global pour notif
 
   await sendNewOrderNotification(prisma, { id: "order-1", number: "CMD-2026-0001", workspaceId: "bureau-a" }, "cashier-1");
 
+  assert.equal(userQuery.where.status, "active");
   assert.deepEqual(sentUsers, ["ExpoPushToken[manager-1]"]);
 });
 
 test("le rôle global n’accorde pas le rôle gestionnaire si l’utilisateur a plusieurs bureaux", async (t) => {
   const sentUsers = [];
+  let userQuery;
   const originalFetch = global.fetch;
   t.after(() => {
     global.fetch = originalFetch;
@@ -78,7 +84,9 @@ test("le rôle global n’accorde pas le rôle gestionnaire si l’utilisateur a
 
   const prisma = {
     user: {
-      findMany: async () => [
+      findMany: async (args) => {
+        userQuery = args;
+        return [
         {
           id: "manager-1",
           role: "order_manager",
@@ -87,7 +95,8 @@ test("le rôle global n’accorde pas le rôle gestionnaire si l’utilisateur a
             { workspaceId: "bureau-b", role: "order_operator" }
           ]
         }
-      ]
+        ];
+      }
     },
     pushToken: {
       findMany: async () => [{ token: "ExpoPushToken[manager-1]" }]
@@ -96,7 +105,71 @@ test("le rôle global n’accorde pas le rôle gestionnaire si l’utilisateur a
 
   await sendNewOrderNotification(prisma, { id: "order-1", number: "CMD-2026-0001", workspaceId: "bureau-a" });
 
+  assert.equal(userQuery.where.status, "active");
   assert.deepEqual(sentUsers, []);
+});
+
+test("filtre les tokens directs sur le statut actif du propriétaire", async () => {
+  let tokenQuery;
+  const prisma = {
+    pushToken: {
+      findMany: async (args) => {
+        tokenQuery = args;
+        return [];
+      },
+    },
+  };
+
+  await sendTestPushNotification(prisma, "inactive-user");
+
+  assert.equal(tokenQuery.where.userId, "inactive-user");
+  assert.deepEqual(tokenQuery.where.user, { status: "active" });
+});
+
+test("filtre les adhésions inactives et les Bureaux inactifs", async () => {
+  let userQuery;
+  const prisma = {
+    user: {
+      findMany: async (args) => {
+        userQuery = args;
+        return [];
+      },
+    },
+    pushToken: { findMany: async () => [] },
+  };
+
+  await sendNewOrderNotification(prisma, { id: "order-1", number: "CMD-2026-0001", workspaceId: "bureau-a" });
+
+  assert.equal(userQuery.where.status, "active");
+  assert.equal(userQuery.where.memberships.some.status, "active");
+  assert.deepEqual(userQuery.where.memberships.some.workspace, { status: "active" });
+});
+
+test("conserve l’isolation par workspace et l’exclusion de l’auteur", async (t) => {
+  const sentUsers = [];
+  const originalFetch = global.fetch;
+  t.after(() => { global.fetch = originalFetch; });
+  global.fetch = async (_url, options) => {
+    sentUsers.push(...JSON.parse(options.body).map(({ to }) => to));
+    return { ok: true, json: async () => ({ data: [{ status: "ok" }] }) };
+  };
+  const prisma = {
+    user: {
+      findMany: async ({ where }) => {
+        assert.equal(where.status, "active");
+        assert.equal(where.memberships.some.workspaceId, "bureau-a");
+        return [
+          { id: "author-1", role: "admin", memberships: [{ workspaceId: "bureau-a", role: "admin" }] },
+          { id: "recipient-1", role: "admin", memberships: [{ workspaceId: "bureau-a", role: "admin" }] },
+        ];
+      },
+    },
+    pushToken: { findMany: async ({ where }) => [{ token: `ExpoPushToken[${where.userId}]` }] },
+  };
+
+  await sendNewOrderNotification(prisma, { id: "order-1", number: "CMD-2026-0001", workspaceId: "bureau-a" }, "author-1");
+
+  assert.deepEqual(sentUsers, ["ExpoPushToken[recipient-1]"]);
 });
 
 test("sendTestPushNotification ne désactive pas les tokens sur InvalidCredentials et compte uniquement les tickets ok", async (t) => {

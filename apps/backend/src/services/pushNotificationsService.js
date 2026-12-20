@@ -4,6 +4,7 @@ const ORDER_MANAGER_ROLES = new Set(["admin", "director", "order_manager"]);
 async function findOrderManagerIds(prisma, workspaceId) {
   const users = await prisma.user.findMany({
     where: {
+      status: "active",
       memberships: {
         some: {
           workspaceId,
@@ -43,6 +44,7 @@ async function findOrderManagerIds(prisma, workspaceId) {
 async function findWorkspaceUserIds(prisma, workspaceId, allowedRoles) {
   const users = await prisma.user.findMany({
     where: {
+      status: "active",
       memberships: {
         some: {
           workspaceId,
@@ -76,7 +78,7 @@ async function sendPushNotificationDetailed(prisma, userId, notification, data =
     return { totalTokens: 0, sentCount: 0, errors: [] };
   }
   const tokens = await prisma.pushToken.findMany({
-    where: { userId, enabled: true },
+    where: { userId, enabled: true, user: { status: "active" } },
     select: { token: true }
   });
   if (!tokens.length) {
