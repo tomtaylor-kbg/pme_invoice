@@ -1,7 +1,7 @@
 import { useContext, useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
-import { cacheKey, listItems, request } from "../api";
+import { cacheKey, getUserFacingError, listItems, request } from "../api";
 import {
   getInvoicePaymentStatus,
   InvoiceRows,
@@ -128,7 +128,7 @@ export function InvoicesScreen({ apiUrl, token, onInvoicePress }) {
           setCachedJson(summaryKey, invoiceSummary),
         ]);
       })
-      .catch((requestError) => setError(requestError.message))
+      .catch((requestError) => setError(getUserFacingError(requestError)))
       .finally(() => setLoading(false));
     return () => {
       active = false;

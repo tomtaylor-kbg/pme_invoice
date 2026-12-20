@@ -8,7 +8,7 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { formatAmount, listItems, request } from "../api";
+import { formatAmount, getUserFacingError, listItems, request } from "../api";
 import { Loading } from "../components/Common";
 import { ConfirmationModal } from "../components/ConfirmationModal";
 import { useThemeStyles } from "../styles";
@@ -120,7 +120,7 @@ export function OrderDetailScreen({ apiUrl, token, orderId, role, onBack }) {
           listItems(await request(apiUrl, "/api/orders/operators", { token })),
         );
     } catch (requestError) {
-      setError(requestError.message);
+      setError(getUserFacingError(requestError));
     }
   }
   useEffect(() => {
@@ -143,7 +143,7 @@ export function OrderDetailScreen({ apiUrl, token, orderId, role, onBack }) {
       setError("");
       return true;
     } catch (requestError) {
-      setError(requestError.message);
+      setError(getUserFacingError(requestError));
       return false;
     } finally {
       setSaving(false);
@@ -161,7 +161,7 @@ export function OrderDetailScreen({ apiUrl, token, orderId, role, onBack }) {
       setOperatorModal(false);
       setError("");
     } catch (requestError) {
-      setError(requestError.message);
+      setError(getUserFacingError(requestError));
     } finally {
       setSaving(false);
     }
