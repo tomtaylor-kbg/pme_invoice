@@ -176,7 +176,7 @@ export function DashboardScreen({
         />
       </View>
       <View style={styles.dashboardSectionHeader}>
-        <SectionTitle title="Impayées et partiellement payées" />
+        <SectionTitle title="Impayées et avec acompte" />
       </View>
       <View style={styles.dashboardListCard}>
         <OutstandingInvoiceRows

@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { useContext, useEffect, useState } from "react";
+import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { cacheKey, listItems, request } from "../api";
 import {
   getInvoicePaymentStatus,
@@ -34,9 +35,10 @@ function periodBounds(period) {
   return { from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10) };
 }
 
-function invoiceQuery(page, currency, period) {
+function invoiceQuery(page, currency, period, paymentStatus) {
   const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
   if (currency !== "all") params.set("currency", currency);
+  if (paymentStatus !== "all") params.set("paymentStatus", paymentStatus);
   const bounds = periodBounds(period);
   if (bounds) {
     params.set("issueFrom", bounds.from);
@@ -47,6 +49,7 @@ function invoiceQuery(page, currency, period) {
 
 export function InvoicesScreen({ apiUrl, token, onInvoicePress }) {
   const styles = useThemeStyles();
+  const insets = useContext(SafeAreaInsetsContext) || { bottom: 0 };
   const [items, setItems] = useState([]);
   const [summary, setSummary] = useState(null);
   const [pagination, setPagination] = useState(null);
@@ -56,9 +59,46 @@ export function InvoicesScreen({ apiUrl, token, onInvoicePress }) {
   const [currency, setCurrency] = useState("all");
   const [paymentStatus, setPaymentStatus] = useState("all");
   const [period, setPeriod] = useState("all");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [draftFilters, setDraftFilters] = useState({
+    currency: "all",
+    period: "all",
+    paymentStatus: "all",
+  });
+
+  const activeFilterCount = [currency, period, paymentStatus].filter(
+    (value) => value !== "all",
+  ).length;
+
+  function openFilters() {
+    setDraftFilters({ currency, period, paymentStatus });
+    setFiltersOpen(true);
+  }
+
+  function closeFilters() {
+    setFiltersOpen(false);
+  }
+
+  function resetDraftFilters() {
+    setDraftFilters({ currency: "all", period: "all", paymentStatus: "all" });
+  }
+
+  function applyDraftFilters() {
+    if (
+      draftFilters.currency !== currency ||
+      draftFilters.period !== period ||
+      draftFilters.paymentStatus !== paymentStatus
+    ) {
+      setPage(1);
+    }
+    setCurrency(draftFilters.currency);
+    setPeriod(draftFilters.period);
+    setPaymentStatus(draftFilters.paymentStatus);
+    setFiltersOpen(false);
+  }
   useEffect(() => {
     let active = true;
-    const query = invoiceQuery(page, currency, period);
+    const query = invoiceQuery(page, currency, period, paymentStatus);
     const listKey = makeCacheKey(`/api/invoices${query}`);
     const summaryKey = makeCacheKey(`/api/invoices/summary${query}`);
     Promise.all([getCachedJson(listKey), getCachedJson(summaryKey)]).then(
@@ -93,7 +133,7 @@ export function InvoicesScreen({ apiUrl, token, onInvoicePress }) {
     return () => {
       active = false;
     };
-  }, [apiUrl, token, page, currency, period]);
+  }, [apiUrl, token, page, currency, period, paymentStatus]);
   if (loading) return <Loading />;
   const visibleItems = items.filter(
     (invoice) =>
@@ -103,95 +143,31 @@ export function InvoicesScreen({ apiUrl, token, onInvoicePress }) {
   );
   return (
     <ScrollView contentContainerStyle={styles.content}>
-      <SectionTitle title="Factures" />
+      <View style={styles.sectionTitleRow}>
+        <SectionTitle title="Factures" />
+        <Pressable
+          style={styles.invoiceFilterButton}
+          onPress={openFilters}
+          accessibilityRole="button"
+          accessibilityLabel={
+            activeFilterCount > 0
+              ? `Filtrer, ${activeFilterCount} filtre${activeFilterCount > 1 ? "s" : ""} actif${activeFilterCount > 1 ? "s" : ""}`
+              : "Filtrer"
+          }
+        >
+          <Text style={styles.invoiceFilterButtonText}>Filtrer</Text>
+          {activeFilterCount > 0 ? (
+            <View style={styles.invoiceFilterBadge}>
+              <Text style={styles.invoiceFilterBadgeText}>{activeFilterCount}</Text>
+            </View>
+          ) : null}
+        </Pressable>
+      </View>
       {error ? (
         <Text style={styles.error}>{error}</Text>
       ) : (
         <>
           <InvoiceSummary summary={summary} />
-          <View style={styles.currencyFilters}>
-            {["all", "USD", "CDF"].map((value) => {
-              const active = currency === value;
-              return (
-                <Pressable
-                  key={value}
-                  onPress={() => {
-                    setCurrency(value);
-                    setPage(1);
-                  }}
-                  style={[
-                    styles.currencyFilter,
-                    active && styles.currencyFilterActive,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.currencyFilterText,
-                      active && styles.currencyFilterTextActive,
-                    ]}
-                  >
-                    {value === "all" ? "Toutes" : value}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          <View style={styles.currencyFilters}>
-            {[
-              ["all", "Toutes les dates"],
-              ["2days", "2 derniers jours"],
-              ["week", "Cette semaine"],
-              ["month", "Ce mois"],
-            ].map(([value, label]) => {
-              const active = period === value;
-              return (
-                <Pressable
-                  key={value}
-                  onPress={() => {
-                    setPeriod(value);
-                    setPage(1);
-                  }}
-                  style={[styles.currencyFilter, active && styles.currencyFilterActive]}
-                >
-                  <Text style={[styles.currencyFilterText, active && styles.currencyFilterTextActive]}>
-                    {label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          <View style={styles.currencyFilters}>
-            {[
-              ["all", "Tous les statuts"],
-              ["unpaid", "Impayées"],
-              ["partial", "Partielles"],
-              ["paid", "Payées"],
-            ].map(([value, label]) => {
-              const active = paymentStatus === value;
-              return (
-                <Pressable
-                  key={value}
-                  onPress={() => {
-                    setPaymentStatus(value);
-                    setPage(1);
-                  }}
-                  style={[
-                    styles.currencyFilter,
-                    active && styles.currencyFilterActive,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.currencyFilterText,
-                      active && styles.currencyFilterTextActive,
-                    ]}
-                  >
-                    {label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
           <Text style={styles.subtitle}>
             Page {pagination?.page || page} · {visibleItems.length}{" "}
             facture(s){" "}
@@ -208,6 +184,133 @@ export function InvoicesScreen({ apiUrl, token, onInvoicePress }) {
           />
         </>
       )}
+      <Modal
+        visible={filtersOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={closeFilters}
+      >
+        <View style={styles.invoiceFilterModal}>
+          <Pressable
+            style={styles.invoiceFilterBackdrop}
+            onPress={closeFilters}
+            accessibilityLabel="Fermer les filtres"
+          />
+          <View
+            style={[
+              styles.invoiceFilterSheet,
+              { paddingBottom: Math.max(insets.bottom, 16) },
+            ]}
+          >
+            <View style={styles.invoiceFilterHeader}>
+              <Text style={styles.invoiceFilterTitle}>Filtres</Text>
+              <Pressable
+                onPress={closeFilters}
+                style={styles.invoiceFilterClose}
+                accessibilityRole="button"
+                accessibilityLabel="Fermer"
+              >
+                <Text style={styles.invoiceFilterCloseText}>Fermer</Text>
+              </Pressable>
+            </View>
+            <ScrollView
+              style={styles.invoiceFilterScroll}
+              contentContainerStyle={styles.invoiceFilterContent}
+              showsVerticalScrollIndicator={false}
+            >
+              <View style={styles.invoiceFilterSection}>
+                <Text style={styles.invoiceFilterSectionTitle}>Devise</Text>
+                <View style={styles.invoiceFilterOptions}>
+                  {["all", "USD", "CDF"].map((value) => {
+                    const active = draftFilters.currency === value;
+                    return (
+                      <Pressable
+                        key={value}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: active }}
+                        onPress={() => setDraftFilters((current) => ({ ...current, currency: value }))}
+                        style={[styles.currencyFilter, active && styles.currencyFilterActive]}
+                      >
+                        <Text style={[styles.currencyFilterText, active && styles.currencyFilterTextActive]}>
+                          {value === "all" ? "Toutes" : value}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+              <View style={styles.invoiceFilterSection}>
+                <Text style={styles.invoiceFilterSectionTitle}>Période</Text>
+                <View style={styles.invoiceFilterOptions}>
+                  {[
+                    ["all", "Toutes les dates"],
+                    ["2days", "2 derniers jours"],
+                    ["week", "Cette semaine"],
+                    ["month", "Ce mois"],
+                  ].map(([value, label]) => {
+                    const active = draftFilters.period === value;
+                    return (
+                      <Pressable
+                        key={value}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: active }}
+                        onPress={() => setDraftFilters((current) => ({ ...current, period: value }))}
+                        style={[styles.currencyFilter, active && styles.currencyFilterActive]}
+                      >
+                        <Text style={[styles.currencyFilterText, active && styles.currencyFilterTextActive]}>
+                          {label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+              <View style={styles.invoiceFilterSection}>
+                <Text style={styles.invoiceFilterSectionTitle}>Statut</Text>
+                <View style={styles.invoiceFilterOptions}>
+                  {[
+                    ["all", "Tous les statuts"],
+                    ["unpaid", "Impayées"],
+                    ["partial", "Avec acompte"],
+                    ["paid", "Payées"],
+                  ].map(([value, label]) => {
+                    const active = draftFilters.paymentStatus === value;
+                    return (
+                      <Pressable
+                        key={value}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: active }}
+                        onPress={() => setDraftFilters((current) => ({ ...current, paymentStatus: value }))}
+                        style={[styles.currencyFilter, active && styles.currencyFilterActive]}
+                      >
+                        <Text style={[styles.currencyFilterText, active && styles.currencyFilterTextActive]}>
+                          {label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            </ScrollView>
+            <View style={styles.invoiceFilterActions}>
+              <Pressable
+                style={styles.invoiceFilterReset}
+                onPress={resetDraftFilters}
+                accessibilityRole="button"
+              >
+                <Text style={styles.invoiceFilterResetText}>Réinitialiser</Text>
+              </Pressable>
+              <Pressable
+                style={styles.invoiceFilterApply}
+                onPress={applyDraftFilters}
+                accessibilityRole="button"
+              >
+                <Text style={styles.invoiceFilterApplyText}>Appliquer</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }

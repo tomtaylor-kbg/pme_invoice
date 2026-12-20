@@ -88,9 +88,9 @@ export function InvoiceSummary({ summary }) {
   );
 }
 const invoiceStatusLabels = {
-  paid: "Payée",
-  partial: "Partiellement payée",
-  unpaid: "Impayée",
+  paid: "Payées",
+  partial: "Avec acompte",
+  unpaid: "Impayées",
   overdue: "En retard",
   open: "Ouverte",
   draft: "Brouillon",
@@ -106,7 +106,6 @@ export function displayInvoiceNumber(number) {
 export { invoiceStatusLabels };
 export function getInvoicePaymentStatus(invoice = {}) {
   if (invoice.status === "cancelled") return "cancelled";
-  if (invoice.status === "draft") return "draft";
   if (Number(invoice.balanceDue || 0) <= 0 || invoice.status === "paid")
     return "paid";
   if (Number(invoice.amountPaid || 0) > 0) return "partial";
@@ -175,7 +174,7 @@ export function OutstandingInvoiceRows({ operations, empty, onInvoicePress }) {
         key={`outstanding-${operation.id}`}
         title={displayInvoiceNumber(operation.title || invoice.number)}
         subtitle={operation.subtitle || "Client"}
-        meta={partiallyPaid ? "Partiellement payée" : "Impayée"}
+        meta={partiallyPaid ? invoiceStatusLabels.partial : invoiceStatusLabels.unpaid}
         right={
           <Text style={styles.rowAmount}>
             {formatAmount(invoice.balanceDue, operation.currency || "USD")}
