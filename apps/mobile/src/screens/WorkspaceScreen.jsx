@@ -47,6 +47,8 @@ export function WorkspaceScreen({
   onThemeChange,
   onUserChange,
   onWorkspaceChange,
+  onRegisterPushToken,
+  onPushTokenRegistered,
   onClearCache,
   onLogout,
   notificationOrderId,
@@ -602,6 +604,8 @@ export function WorkspaceScreen({
           theme={theme}
           onThemeChange={onThemeChange}
           onUserChange={onUserChange}
+          onRegisterPushToken={onRegisterPushToken}
+          onPushTokenRegistered={onPushTokenRegistered}
           onClearCache={onClearCache}
           appVersion={appVersion}
           onLogout={onLogout}
