@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  AppState,
   BackHandler,
   Modal,
   PanResponder,
@@ -69,19 +70,32 @@ export function WorkspaceScreen({
   const previousReadyCount = useRef(null);
   const previousOtherCount = useRef(null);
   const handledNotificationKey = useRef("");
+  const pollingContextRef = useRef(null);
   const badgeScope = useRef("");
   const workspaces = Array.isArray(user?.workspaces) ? user.workspaces : [];
   const currentWorkspace =
     workspaces.find((workspace) => workspace.id === workspaceId) ||
     workspaces[0];
   const canAccessNeedRequests = ["admin", "director", "cashier"].includes(user?.role);
-  async function refreshOrderBadge() {
+  function isCurrentPollingContext(context) {
+    return pollingContextRef.current === context && context.mounted && context.active;
+  }
+  async function refreshOrderBadge(context) {
+    if (!isCurrentPollingContext(context)) return;
+    if (context.inFlight) {
+      context.refreshRequested = true;
+      return;
+    }
+    context.inFlight = true;
+    context.refreshRequested = false;
+    const requestGeneration = context.lifecycleGeneration;
     try {
       const path =
         user?.role === "order_operator"
           ? "/api/orders?view=assigned&page=1&pageSize=1"
           : "/api/orders?page=1&pageSize=100";
       const payload = await request(apiUrl, path, { token });
+      if (!isCurrentPollingContext(context) || requestGeneration !== context.lifecycleGeneration) return;
       const items = listItems(payload);
       const isOperator = user?.role === "order_operator";
       const count = isOperator
@@ -136,7 +150,13 @@ export function WorkspaceScreen({
       setOrderBadgeCount(count);
       setDataSyncKey((current) => current + 1);
     } catch {
-      setOrderBadgeCount(0);
+      // Une erreur réseau ne modifie ni les compteurs ni les références courantes.
+    } finally {
+      context.inFlight = false;
+      if (isCurrentPollingContext(context) && context.refreshRequested) {
+        context.refreshRequested = false;
+        void refreshOrderBadge(context);
+      }
     }
   }
   async function refreshNeedRequestBadge() {
@@ -149,10 +169,53 @@ export function WorkspaceScreen({
     }
   }
   useEffect(() => {
-    refreshOrderBadge();
-    const timer = setInterval(refreshOrderBadge, 15000);
-    return () => clearInterval(timer);
-  }, [apiUrl, token, user?.id, user?.role, workspaceId, notificationOrderId]);
+    const context = {
+      key: `${apiUrl}:${token}:${user?.id || ""}:${workspaceId || ""}`,
+      mounted: true,
+      active: (AppState.currentState || "active") === "active",
+      inFlight: false,
+      refreshRequested: false,
+      lifecycleGeneration: 0,
+      timer: null,
+    };
+    pollingContextRef.current = context;
+    const startTimer = () => {
+      if (!context.active || !context.mounted || context.timer) return;
+      context.timer = setInterval(() => {
+        void refreshOrderBadge(context);
+      }, 15000);
+    };
+    const stopTimer = () => {
+      if (!context.timer) return;
+      clearInterval(context.timer);
+      context.timer = null;
+    };
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (pollingContextRef.current !== context || !context.mounted) return;
+      if (state === "active") {
+        context.lifecycleGeneration += 1;
+        context.active = true;
+        void refreshOrderBadge(context);
+        startTimer();
+      } else {
+        context.lifecycleGeneration += 1;
+        context.active = false;
+        stopTimer();
+      }
+    });
+    if (context.active) {
+      void refreshOrderBadge(context);
+      startTimer();
+    }
+    return () => {
+      context.mounted = false;
+      context.active = false;
+      context.lifecycleGeneration += 1;
+      stopTimer();
+      subscription.remove();
+      if (pollingContextRef.current === context) pollingContextRef.current = null;
+    };
+  }, [apiUrl, token, user?.id, user?.role, workspaceId]);
   useEffect(() => {
     refreshNeedRequestBadge();
     const timer = setInterval(refreshNeedRequestBadge, 15000);

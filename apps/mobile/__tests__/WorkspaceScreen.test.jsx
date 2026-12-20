@@ -124,3 +124,218 @@ describe("WorkspaceScreen notification destinations", () => {
     expect(onNotificationHandled).toHaveBeenCalledTimes(1);
   });
 });
+describe("WorkspaceScreen polling lifecycle", () => {
+  let appStateHandler;
+  let appStateSpy;
+  let renderedViews;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.clearAllMocks();
+    renderedViews = [];
+    appStateHandler = null;
+    appStateSpy = jest.spyOn(AppState, "addEventListener").mockImplementation((_event, handler) => {
+      appStateHandler = handler;
+      return { remove: jest.fn() };
+    });
+    AppState.currentState = "active";
+    request.mockImplementation(async (_apiUrl, path) => {
+      if (path.startsWith("/api/orders")) return { items: [] };
+      return { items: [] };
+    });
+  });
+
+  afterEach(async () => {
+    for (const view of renderedViews) {
+      await view.unmount();
+    }
+    appStateSpy.mockRestore();
+    jest.useRealTimers();
+  });
+
+  async function flush() {
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
+
+  async function renderPolling(overrides = {}) {
+    const view = await render(
+      <WorkspaceScreen
+        {...props({
+          notificationIntent: null,
+          onNotificationHandled: undefined,
+          ...overrides,
+        })}
+      />,
+    );
+    renderedViews.push(view);
+    return view;
+  }
+
+  test("effectue le polling initial puis à chaque intervalle de 15 secondes", async () => {
+    await renderPolling();
+    await flush();
+    expect(request.mock.calls.filter(([, path]) => path.startsWith("/api/orders"))).toHaveLength(1);
+
+    await act(async () => {
+      jest.advanceTimersByTime(15000);
+      await Promise.resolve();
+    });
+    expect(request.mock.calls.filter(([, path]) => path.startsWith("/api/orders"))).toHaveLength(2);
+  });
+
+  test("nettoie le timer au démontage", async () => {
+    const view = await renderPolling();
+    await flush();
+    await view.unmount();
+
+    await act(async () => {
+      jest.advanceTimersByTime(30000);
+      await Promise.resolve();
+    });
+    expect(request.mock.calls.filter(([, path]) => path.startsWith("/api/orders"))).toHaveLength(1);
+  });
+
+  test("suspend le polling en arrière-plan et rafraîchit immédiatement au retour actif", async () => {
+    await renderPolling();
+    await flush();
+    expect(appStateHandler).toEqual(expect.any(Function));
+
+    await act(async () => {
+      appStateHandler("background");
+      jest.advanceTimersByTime(30000);
+      await Promise.resolve();
+    });
+    expect(request.mock.calls.filter(([, path]) => path.startsWith("/api/orders"))).toHaveLength(1);
+
+    await act(async () => {
+      appStateHandler("active");
+      await Promise.resolve();
+    });
+    expect(request.mock.calls.filter(([, path]) => path.startsWith("/api/orders"))).toHaveLength(2);
+  });
+
+  test("ne crée pas plusieurs timers lors de plusieurs transitions actives", async () => {
+    await renderPolling();
+    await flush();
+
+    await act(async () => {
+      appStateHandler("background");
+      appStateHandler("active");
+      appStateHandler("background");
+      appStateHandler("active");
+      await Promise.resolve();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(15000);
+      await Promise.resolve();
+    });
+    expect(request.mock.calls.filter(([, path]) => path.startsWith("/api/orders"))).toHaveLength(4);
+  });
+
+  test.each([
+    ["workspace", "workspace-a", "workspace-b"],
+    ["session", "session-a", "session-b"],
+  ])("ignore une réponse tardive après changement de %s", async (_label, firstToken, secondToken) => {
+    const deferred = new Map();
+    request.mockImplementation((_apiUrl, path, options) => {
+      if (!path.startsWith("/api/orders")) return Promise.resolve({ items: [] });
+      const token = options?.token;
+      return new Promise((resolve) => {
+        deferred.set(token, resolve);
+      });
+    });
+
+    const firstProps = props({ token: firstToken, workspaceId: "workspace-a" });
+    const view = await renderPolling(firstProps);
+    await flush();
+      await view.rerender(
+      <WorkspaceScreen {...props({ token: secondToken, workspaceId: "workspace-b" })} />,
+    );
+    await flush();
+
+    await act(async () => {
+      deferred.get(firstToken)?.({ items: [{ id: "old-order", status: "pending" }] });
+      deferred.get(secondToken)?.({ items: [] });
+      await Promise.resolve();
+    });
+
+    expect(notifyLocalOrderBadge).not.toHaveBeenCalled();
+  });
+
+  test("ignore une réponse reçue après démontage", async () => {
+    let resolveRequest;
+    request.mockImplementation((_apiUrl, path) => {
+      if (!path.startsWith("/api/orders")) return Promise.resolve({ items: [] });
+      return new Promise((resolve) => {
+        resolveRequest = resolve;
+      });
+    });
+    const view = await renderPolling();
+    await flush();
+    await view.unmount();
+
+    await act(async () => {
+      resolveRequest({ items: [{ id: "late-order", status: "pending" }] });
+      await Promise.resolve();
+    });
+    expect(notifyLocalOrderBadge).not.toHaveBeenCalled();
+  });
+
+  test("ne remet pas artificiellement le compteur à zéro après une erreur réseau", async () => {
+    let calls = 0;
+    request.mockImplementation(async (_apiUrl, path) => {
+      if (!path.startsWith("/api/orders")) return { items: [] };
+      calls += 1;
+      if (calls === 2) throw new Error("network unavailable");
+      return { items: [{ id: "order-1", status: "pending" }] };
+    });
+    const view = await renderPolling();
+    await flush();
+    expect(view.getByText("1")).toBeTruthy();
+
+    await act(async () => {
+      jest.advanceTimersByTime(15000);
+      await Promise.resolve();
+    });
+    expect(view.getByText("1")).toBeTruthy();
+  });
+
+  test("une requête ancienne ne bloque pas le nouveau contexte", async () => {
+    const deferred = new Map();
+    request.mockImplementation((_apiUrl, path, options) => {
+      if (!path.startsWith("/api/orders")) return Promise.resolve({ items: [] });
+      return new Promise((resolve) => deferred.set(options?.token, resolve));
+    });
+    const view = await renderPolling({ token: "old-session" });
+    await flush();
+    await view.rerender(<WorkspaceScreen {...props({ token: "new-session" })} />);
+    await flush();
+
+    expect(deferred.has("new-session")).toBe(true);
+    await act(async () => {
+      deferred.get("new-session")({ items: [] });
+      await Promise.resolve();
+    });
+    await view.unmount();
+  });
+
+  test("un changement de Bureau ne notifie pas à partir des données de l'ancien Bureau", async () => {
+    const deferred = new Map();
+    request.mockImplementation((_apiUrl, path, options) => {
+      if (!path.startsWith("/api/orders")) return Promise.resolve({ items: [] });
+      return new Promise((resolve) => deferred.set(options?.token, resolve));
+    });
+    const view = await renderPolling({ token: "session-a", workspaceId: "workspace-a" });
+    await flush();
+    await view.rerender(<WorkspaceScreen {...props({ token: "session-a", workspaceId: "workspace-b" })} />);
+    await flush();
+    await act(async () => {
+      deferred.get("session-a")?.({ items: [{ id: "old-order", status: "ready" }] });
+      await Promise.resolve();
+    });
+    expect(notifyLocalOrderBadge).not.toHaveBeenCalled();
+    await view.unmount();
+  });
+});
