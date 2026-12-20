@@ -410,6 +410,48 @@ button:disabled {
   line-height: 1.5;
 }
 
+.session-recovery-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  width: min(100%, 520px);
+  padding: clamp(24px, 4vw, 36px);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--panel-strong);
+  color: var(--text);
+  box-shadow: 0 28px 70px rgba(2, 6, 23, 0.28);
+}
+
+.session-recovery-card h1 {
+  margin: 0;
+  font-size: clamp(1.35rem, 2.5vw, 1.65rem);
+  line-height: 1.25;
+  max-width: 100%;
+}
+
+.session-recovery-card p {
+  margin: 0;
+  max-width: 48ch;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.session-recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: 6px;
+}
+
+.session-recovery-actions .primary-button,
+.session-recovery-actions .secondary-button {
+  flex: 0 0 auto;
+}
+
 .login-side-panel {
   position: relative;
   display: flex;
@@ -7608,6 +7650,22 @@ tbody tr:hover {
     grid-template-columns: 1fr;
     width: min(100%, 500px);
     min-height: 0;
+  }
+
+  .session-recovery-card {
+    padding: 24px 20px;
+    border-radius: 20px;
+  }
+
+  .session-recovery-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .session-recovery-actions .primary-button,
+  .session-recovery-actions .secondary-button {
+    flex: 0 0 auto;
+    width: 100%;
   }
 
   .login-side-panel {

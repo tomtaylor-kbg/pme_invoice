@@ -44,6 +44,12 @@ import {
   toMoneyValue,
   money
 } from "../utils/formatters";
+import {
+  NO_WORKSPACE_MESSAGE,
+  classifySessionError,
+  resolveWorkspaceSelection,
+  shouldRunSessionPolling,
+} from "../utils/sessionRecovery";
 
 const SETTINGS_STORAGE_KEY = "facturation_workspace_settings";
 const THEME_STORAGE_KEY = "facturation_theme";
@@ -243,6 +249,7 @@ export function WorkspaceProvider({ children }) {
   const [isHydrating, setIsHydrating] = useState(false);
   const [dataRefreshVersion, setDataRefreshVersion] = useState(0);
   const [error, setError] = useState("");
+  const [sessionIssue, setSessionIssue] = useState(null);
   const [toasts, setToasts] = useState([]);
   const [data, setData] = useState({
     metrics: null,
@@ -461,13 +468,21 @@ export function WorkspaceProvider({ children }) {
       const me = await getMe(currentToken);
       const availableWorkspaces = Array.isArray(me?.workspaces) ? me.workspaces : [];
       const storedWorkspaceId = typeof window !== "undefined" ? window.localStorage.getItem(CURRENT_WORKSPACE_STORAGE_KEY) : "";
-      const selectedWorkspace = availableWorkspaces.find((workspace) => workspace.id === storedWorkspaceId)
-        || availableWorkspaces.find((workspace) => workspace.isDefault)
-        || availableWorkspaces[0]
-        || null;
-      if (selectedWorkspace) {
-        setWorkspaces(availableWorkspaces);
-        setCurrentWorkspace(selectedWorkspace);
+      const { workspaces: activeWorkspaces, selectedWorkspace, shouldClearStoredWorkspace } = resolveWorkspaceSelection(availableWorkspaces, storedWorkspaceId);
+      if (shouldClearStoredWorkspace && typeof window !== "undefined") {
+        try { window.localStorage.removeItem(CURRENT_WORKSPACE_STORAGE_KEY); } catch { /* Ignore persistence errors. */ }
+      }
+      if (!selectedWorkspace) {
+        setWorkspaces([]);
+        setCurrentWorkspace(null);
+        setUser(null);
+        setSessionIssue("no_workspace");
+        setError(NO_WORKSPACE_MESSAGE);
+        return;
+      }
+      setWorkspaces(activeWorkspaces);
+      setCurrentWorkspace(selectedWorkspace);
+      if (typeof window !== "undefined") {
         window.localStorage.setItem(CURRENT_WORKSPACE_STORAGE_KEY, selectedWorkspace.id);
       }
       const effectiveRole = selectedWorkspace?.role || me?.role;
@@ -491,6 +506,7 @@ export function WorkspaceProvider({ children }) {
       const shouldRestoreLegacy = Boolean(workspaceSettingsPayload?.created && legacySettings && !workspaceSettingsEqual(legacySettings, defaultWorkspaceSettings()));
       const nextWorkspaceSettings = shouldRestoreLegacy ? normalizeWorkspaceSettings(legacySettings) : serverSettings;
 
+      setSessionIssue(null);
       setUser(effectiveUser);
       setData({
         metrics: dashboard.metrics,
@@ -525,6 +541,20 @@ export function WorkspaceProvider({ children }) {
       if (err?.status === 401) {
         setToken("");
         setUser(null);
+        setWorkspaces([]);
+        setCurrentWorkspace(null);
+        setSessionIssue(null);
+      } else {
+        const issue = classifySessionError(err);
+        setSessionIssue(issue);
+        if (issue === "no_workspace") {
+          setUser(null);
+          setWorkspaces([]);
+          setCurrentWorkspace(null);
+          if (typeof window !== "undefined") {
+            try { window.localStorage.removeItem(CURRENT_WORKSPACE_STORAGE_KEY); } catch { /* Ignore persistence errors. */ }
+          }
+        }
       }
       setError(normalizeError(err));
     } finally {
@@ -542,7 +572,7 @@ export function WorkspaceProvider({ children }) {
   }, [token]);
 
   useEffect(() => {
-    if (!token || typeof window === "undefined") return undefined;
+    if (!shouldRunSessionPolling({ token, sessionIssue }) || typeof window === "undefined") return undefined;
     let cancelled = false;
     let syncing = false;
 
@@ -566,7 +596,7 @@ export function WorkspaceProvider({ children }) {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [token]);
+  }, [token, sessionIssue]);
 
   const actions = useMemo(() => {
     async function logout() {
@@ -586,6 +616,8 @@ export function WorkspaceProvider({ children }) {
       setUser(null);
       setWorkspaces([]);
       setCurrentWorkspace(null);
+      setSessionIssue(null);
+      setError("");
       try { window.localStorage.removeItem(CURRENT_WORKSPACE_STORAGE_KEY); } catch { /* Ignore persistence errors. */ }
       setData({ metrics: null, recentInvoices: [], cashDisbursements: [], invoices: [], clients: [], users: [], deliveryNotes: [] });
       setForms(emptyForms());
@@ -605,6 +637,7 @@ export function WorkspaceProvider({ children }) {
     async function authenticate(username, password) {
       setLoading(true);
       setError("");
+      setSessionIssue(null);
       try {
         const response = await login(username, password);
         setToken("cookie-session");
@@ -1114,6 +1147,7 @@ export function WorkspaceProvider({ children }) {
       loading,
       isHydrating,
       error,
+      sessionIssue,
       notifySuccess,
       notifyError,
       toasts,
@@ -1161,7 +1195,7 @@ export function WorkspaceProvider({ children }) {
       updateWorkspace: updateWorkspaceNow,
       deleteWorkspace: deleteWorkspaceNow
     };
-  }, [data.clients, data.invoices, data.users, data.deliveryNotes, editor, forms, loading, isHydrating, token, user, error, workspaceSettings, theme, toasts, dismissToast, notifyError, resetWorkspaceSettings, workspaces, currentWorkspace]);
+  }, [data.clients, data.invoices, data.users, data.deliveryNotes, editor, forms, loading, isHydrating, token, user, error, sessionIssue, workspaceSettings, theme, toasts, dismissToast, notifyError, resetWorkspaceSettings, workspaces, currentWorkspace]);
 
   return <WorkspaceContext.Provider value={actions}>{children}</WorkspaceContext.Provider>;
 }

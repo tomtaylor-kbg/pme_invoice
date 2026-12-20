@@ -1,9 +1,10 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Navigate, Outlet, Route, Routes, useNavigate } from "react-router-dom";
 import { LoginPanel } from "./LoginPanel";
 import { AppLayout } from "./AppLayout";
 import { WorkspaceProvider, useWorkspace } from "./WorkspaceProvider";
 import { DataLoadingState } from "./ui";
+import { getSessionRecoveryViewModel } from "../utils/sessionRecovery";
 
 const DashboardPage = lazy(() => import("./pages/DashboardPage").then(({ DashboardPage: page }) => ({ default: page })));
 const ToolsPage = lazy(() => import("./pages/ToolsPage").then(({ ToolsPage: page }) => ({ default: page })));
@@ -68,20 +69,46 @@ function RequireAuth() {
 }
 
 function SessionRecoveryState() {
-  const { error, loading, refresh } = useWorkspace();
+  const { error, sessionIssue, loading, refresh, logout } = useWorkspace();
+  const [loggingOut, setLoggingOut] = useState(false);
+  const recovery = getSessionRecoveryViewModel({ sessionIssue, error });
+  const busy = loading || loggingOut;
+
+  async function handleLogout() {
+    if (busy) return;
+    setLoggingOut(true);
+    try {
+      await logout();
+    } finally {
+      setLoggingOut(false);
+    }
+  }
+
   return (
     <main className="login-shell">
-      <section className="login-card" role="alert">
-        <h1>Connexion momentanément indisponible</h1>
-        <p>{error || "Impossible de charger votre espace pour le moment."}</p>
-        <button
-          className="primary-button"
-          type="button"
-          disabled={loading}
-          onClick={() => void refresh()}
-        >
-          {loading ? "Chargement…" : "Réessayer"}
-        </button>
+      <section className="session-recovery-card" role="alert">
+        <h1>{recovery.title}</h1>
+        <p>{recovery.message}</p>
+        <div className="session-recovery-actions">
+          <button
+            className="primary-button"
+            type="button"
+            disabled={busy}
+            onClick={() => void refresh()}
+          >
+            {loading ? "Chargement…" : "Réessayer"}
+          </button>
+          {recovery.showLogout && (
+            <button
+              className="secondary-button"
+              type="button"
+              disabled={busy}
+              onClick={() => void handleLogout()}
+            >
+              {loggingOut ? "Déconnexion…" : "Se déconnecter"}
+            </button>
+          )}
+        </div>
       </section>
     </main>
   );
