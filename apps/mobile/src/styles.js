@@ -776,6 +776,7 @@ const sharedOverrides = {
     minWidth: 100,
     paddingHorizontal: 22,
   },
+  modalConfirmDestructive: { backgroundColor: "#dc2626" },
   modalConfirmText: { color: "#fff", fontWeight: "700" },
   modalCancel: {
     alignItems: "center",
@@ -1241,6 +1242,7 @@ const darkOverrides = {
   },
   assignmentChevron: { color: "#60a5fa" },
   modalConfirm: { backgroundColor: "#2563eb" },
+  modalConfirmDestructive: { backgroundColor: "#dc2626" },
   safe: { backgroundColor: "#111827" },
   setupCard: { backgroundColor: "#1f2937", borderColor: "#374151" },
   loginCard: { backgroundColor: "#1f2937", borderColor: "#374151" },

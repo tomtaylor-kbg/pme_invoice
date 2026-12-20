@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  Alert,
   Modal,
   Pressable,
   ScrollView,
@@ -15,6 +14,7 @@ import {
   sendTestPushNotification,
 } from "../notifications";
 import { useThemeStyles } from "../styles";
+import { ConfirmationModal } from "./ConfirmationModal";
 
 export function UserSettingsModal({
   visible,
@@ -32,6 +32,7 @@ export function UserSettingsModal({
   const [status, setStatus] = useState("");
   const [notificationStatus, setNotificationStatus] = useState("Vérification…");
   const [saving, setSaving] = useState(false);
+  const [logoutConfirmation, setLogoutConfirmation] = useState(false);
 
   useEffect(() => {
     if (!visible) return;
@@ -50,14 +51,7 @@ export function UserSettingsModal({
   }, [visible]);
 
   function confirmLogout() {
-    Alert.alert(
-      "Déconnexion ?",
-      "Voulez-vous fermer votre session sur cet appareil ?",
-      [
-        { text: "Non", style: "cancel" },
-        { text: "Oui", style: "destructive", onPress: onLogout },
-      ],
-    );
+    setLogoutConfirmation(true);
   }
 
   async function synchronize() {
@@ -122,7 +116,8 @@ export function UserSettingsModal({
   }
 
   return (
-    <Modal
+    <>
+      <Modal
       animationType="slide"
       transparent
       visible={visible}
@@ -236,6 +231,20 @@ export function UserSettingsModal({
           </ScrollView>
         </View>
       </View>
-    </Modal>
+      </Modal>
+      <ConfirmationModal
+        visible={logoutConfirmation}
+        title="Déconnexion ?"
+        message="Voulez-vous fermer votre session sur cet appareil ?"
+        cancelLabel="Non"
+        confirmLabel="Oui"
+        destructive
+        onCancel={() => setLogoutConfirmation(false)}
+        onConfirm={() => {
+          onLogout?.();
+          return true;
+        }}
+      />
+    </>
   );
 }
