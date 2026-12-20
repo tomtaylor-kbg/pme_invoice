@@ -168,8 +168,13 @@ export async function notifyLocalOrderBadge(
   return true;
 }
 
-export async function registerForPushNotifications(apiUrl, token) {
+export async function registerForPushNotifications(apiUrl, token, options = {}) {
   if (Platform.OS === "web" || !Device.isDevice) return null;
+  const shouldContinue =
+    typeof options?.shouldContinue === "function"
+      ? options.shouldContinue
+      : () => true;
+  if (!shouldContinue()) return null;
   let permissionsGranted;
   try {
     permissionsGranted = await ensureNotificationPermissions();
@@ -180,7 +185,7 @@ export async function registerForPushNotifications(apiUrl, token) {
       error,
     );
   }
-  if (!permissionsGranted) return null;
+  if (!permissionsGranted || !shouldContinue()) return null;
   const projectId =
     Constants.expoConfig?.extra?.eas?.projectId ||
     Constants.easConfig?.projectId;
@@ -199,6 +204,7 @@ export async function registerForPushNotifications(apiUrl, token) {
       error,
     );
   }
+  if (!shouldContinue()) return null;
   try {
     await request(apiUrl, "/api/push-tokens", {
       token,
@@ -216,7 +222,7 @@ export async function registerForPushNotifications(apiUrl, token) {
 }
 
 export async function removePushToken(apiUrl, token, pushToken) {
-  if (!pushToken) return;
+  if (!pushToken || !token) return;
   await request(apiUrl, "/api/push-tokens", {
     token,
     method: "DELETE",

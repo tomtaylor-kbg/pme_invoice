@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -33,6 +33,7 @@ const API_URL = (process.env.EXPO_PUBLIC_API_URL || "")
 const TOKEN_KEY = "facturation.mobile.session";
 const THEME_KEY = "facturation.mobile.theme";
 const WORKSPACE_KEY = "facturation.mobile.workspace";
+const PUSH_REGISTRATION_WAIT_TIMEOUT_MS = 2500;
 
 function UnavailableScreen({ kind, onRetry, onThemeChange }) {
   const isNetwork = kind === "network";
@@ -122,6 +123,83 @@ function AppContent() {
   });
   const [notificationOrderId, setNotificationOrderId] = useState(null);
   const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
+  const pushTokenRef = useRef(null);
+  const inFlightPushRegistrationsRef = useRef(new Set());
+  const logoutInFlightRef = useRef(false);
+  const sessionGenerationRef = useRef(0);
+  const activeSessionTokenRef = useRef("");
+
+  function handlePushTokenRegistered(
+    pushToken,
+    registeredForSessionToken = activeSessionTokenRef.current,
+  ) {
+    if (!pushToken || logoutInFlightRef.current) return;
+    if (
+      !activeSessionTokenRef.current ||
+      registeredForSessionToken !== activeSessionTokenRef.current
+    ) {
+      return;
+    }
+    pushTokenRef.current = pushToken;
+  }
+
+  function runPushRegistration(
+    targetApiUrl,
+    targetSessionToken,
+    { generation = sessionGenerationRef.current, isManual = false } = {},
+  ) {
+    const shouldContinue = () =>
+      !logoutInFlightRef.current &&
+      sessionGenerationRef.current === generation &&
+      activeSessionTokenRef.current === targetSessionToken;
+
+    if (!targetApiUrl || !targetSessionToken || !shouldContinue()) {
+      return Promise.resolve(null);
+    }
+
+    let rawPromise;
+    try {
+      rawPromise = registerForPushNotifications(
+        targetApiUrl,
+        targetSessionToken,
+        { shouldContinue },
+      );
+    } catch (error) {
+      if (isManual && !shouldContinue() && error && typeof error === "object") {
+        error.cancelledByLogout = true;
+      }
+      return Promise.reject(error);
+    }
+
+    const entry = { sessionToken: targetSessionToken, generation, promise: null };
+    const trackedPromise = Promise.resolve(rawPromise)
+      .then((pushToken) => {
+        if (pushToken && shouldContinue()) {
+          handlePushTokenRegistered(pushToken, targetSessionToken);
+        }
+        return pushToken || null;
+      })
+      .catch((error) => {
+        if (isManual && !shouldContinue() && error && typeof error === "object") {
+          error.cancelledByLogout = true;
+        }
+        throw error;
+      })
+      .finally(() => {
+        inFlightPushRegistrationsRef.current.delete(entry);
+      });
+
+    entry.promise = trackedPromise.catch(() => null);
+    inFlightPushRegistrationsRef.current.add(entry);
+    return trackedPromise;
+  }
+
+  function handleManualPushRegistration(targetApiUrl, targetSessionToken) {
+    return runPushRegistration(targetApiUrl, targetSessionToken, {
+      generation: sessionGenerationRef.current,
+      isManual: true,
+    });
+  }
 
   function retryBootstrap() {
     setBootstrap((current) => ({ ...current, status: "loading" }));
@@ -152,8 +230,12 @@ function AppContent() {
             await deleteStoredValue(TOKEN_KEY);
           }
         }
-        if (active)
+        if (active) {
+          sessionGenerationRef.current += 1;
+          activeSessionTokenRef.current = session?.token || "";
+          pushTokenRef.current = null;
           setBootstrap({ status: "ready", apiUrl, theme, session, error: "" });
+        }
       } catch (error) {
         if (active) {
           setBootstrap((current) => ({
@@ -169,6 +251,7 @@ function AppContent() {
     void restoreSession();
     return () => {
       active = false;
+      subscription.remove();
     };
   }, [bootstrapAttempt]);
 
@@ -181,18 +264,20 @@ function AppContent() {
   }, [bootstrap.status]);
 
   useEffect(() => {
-    if (!bootstrap.session || !bootstrap.apiUrl) return undefined;
+    if (!bootstrap.session || !bootstrap.apiUrl) {
+      activeSessionTokenRef.current = "";
+      pushTokenRef.current = null;
+      return undefined;
+    }
     let active = true;
-    let registeredPushToken = null;
-    registerForPushNotifications(bootstrap.apiUrl, bootstrap.session.token)
+    const sessionToken = bootstrap.session.token;
+    const generation = sessionGenerationRef.current;
+    activeSessionTokenRef.current = sessionToken;
+    runPushRegistration(bootstrap.apiUrl, sessionToken, { generation })
       .then((pushToken) => {
-        registeredPushToken = pushToken;
-        if (!active && pushToken)
-          void removePushToken(
-            bootstrap.apiUrl,
-            bootstrap.session.token,
-            pushToken,
-          ).catch(() => {});
+        if (active && sessionGenerationRef.current === generation) {
+          handlePushTokenRegistered(pushToken, sessionToken);
+        }
       })
       .catch(() => {});
     const subscription = Notifications.addNotificationResponseReceivedListener(
@@ -209,13 +294,6 @@ function AppContent() {
       .catch(() => {});
     return () => {
       active = false;
-      subscription.remove();
-      if (registeredPushToken)
-        void removePushToken(
-          bootstrap.apiUrl,
-          bootstrap.session.token,
-          registeredPushToken,
-        ).catch(() => {});
     };
   }, [bootstrap.apiUrl, bootstrap.session?.token]);
 
@@ -227,6 +305,9 @@ function AppContent() {
 
   function handleLogin(user, token) {
     const workspace = selectWorkspace(user);
+    sessionGenerationRef.current += 1;
+    activeSessionTokenRef.current = token || "";
+    pushTokenRef.current = null;
     setCurrentUserScope(user?.id);
     setCurrentWorkspaceId(workspace?.id);
     if (workspace?.id) void setStoredValue(WORKSPACE_KEY, workspace.id);
@@ -248,28 +329,73 @@ function AppContent() {
   }
 
   async function handleLogout() {
+    if (logoutInFlightRef.current) return;
+    logoutInFlightRef.current = true;
+    const logoutGeneration = sessionGenerationRef.current;
+    sessionGenerationRef.current += 1;
+    activeSessionTokenRef.current = "";
+
+    const sessionToken = bootstrap.session?.token || "";
+    const apiUrl = bootstrap.apiUrl;
+    const pendingRegistrations = [...inFlightPushRegistrationsRef.current]
+      .filter((entry) => entry.sessionToken === sessionToken && entry.generation === logoutGeneration)
+      .map((entry) => entry.promise);
+    const pushTokensToRemove = new Set();
+    if (pushTokenRef.current) pushTokensToRemove.add(pushTokenRef.current);
     let logoutError = null;
-    if (bootstrap.session?.token && bootstrap.apiUrl) {
+    try {
+      if (pendingRegistrations.length > 0) {
+        let timeoutId = null;
+        try {
+          const waitPromise = Promise.allSettled(pendingRegistrations);
+          const timeoutPromise = new Promise((resolve) => {
+            timeoutId = setTimeout(() => resolve(null), PUSH_REGISTRATION_WAIT_TIMEOUT_MS);
+          });
+          const settled = await Promise.race([waitPromise, timeoutPromise]);
+          if (Array.isArray(settled)) {
+            for (const result of settled) {
+              if (result.status === "fulfilled" && result.value) pushTokensToRemove.add(result.value);
+            }
+          }
+        } finally {
+          if (timeoutId !== null) clearTimeout(timeoutId);
+        }
+      }
+      if (apiUrl && sessionToken && pushTokensToRemove.size > 0) {
+        for (const pushToken of pushTokensToRemove) {
+          try {
+            await removePushToken(apiUrl, sessionToken, pushToken);
+          } catch {
+            // Une erreur réseau ou 401 sur le nettoyage push ne doit pas bloquer la déconnexion.
+          }
+        }
+      }
+      pushTokenRef.current = null;
+      if (apiUrl && sessionToken) {
       try {
-        await request(bootstrap.apiUrl, "/api/auth/logout", {
-          token: bootstrap.session.token,
+        await request(apiUrl, "/api/auth/logout", {
+          token: sessionToken,
           method: "POST",
         });
       } catch (error) {
-        if (error.status !== 401) logoutError = error;
+        if (error?.status !== 401) logoutError = error;
       }
-    }
-    try {
+      }
+    } finally {
+      pushTokenRef.current = null;
+      try {
       await Promise.all([
         deleteStoredValue(TOKEN_KEY),
         deleteStoredValue(WORKSPACE_KEY),
       ]);
-    } catch (error) {
-      logoutError = logoutError || error;
+      } catch (error) {
+        logoutError = logoutError || error;
+      }
+      setCurrentUserScope("");
+      setCurrentWorkspaceId("");
+      setBootstrap((current) => ({ ...current, session: null }));
+      logoutInFlightRef.current = false;
     }
-    setCurrentUserScope("");
-    setCurrentWorkspaceId("");
-    setBootstrap((current) => ({ ...current, session: null }));
     if (logoutError) {
       Alert.alert(
         "Déconnexion incomplète",
@@ -338,6 +464,8 @@ function AppContent() {
             }))
           }
           onWorkspaceChange={switchWorkspace}
+          onRegisterPushToken={handleManualPushRegistration}
+          onPushTokenRegistered={handlePushTokenRegistered}
           onClearCache={clearStoredCache}
           onLogout={handleLogout}
           notificationOrderId={notificationOrderId}

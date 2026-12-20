@@ -25,6 +25,8 @@ export function UserSettingsModal({
   theme,
   onThemeChange,
   onUserChange,
+  onRegisterPushToken,
+  onPushTokenRegistered,
   onLogout,
   onClearCache,
   onClose,
@@ -85,7 +87,12 @@ export function UserSettingsModal({
           "Diagnostic : l’autorisation système des notifications n’est pas accordée.",
         );
       }
-      const pushToken = await registerForPushNotifications(apiUrl, token);
+      const pushToken = onRegisterPushToken
+        ? await onRegisterPushToken(apiUrl, token)
+        : await registerForPushNotifications(apiUrl, token);
+      if (pushToken) {
+        onPushTokenRegistered?.(pushToken, token);
+      }
       setNotificationStatus(
         pushToken
           ? "Activées · token enregistré"
@@ -97,6 +104,9 @@ export function UserSettingsModal({
           : "Diagnostic : aucun token distant n’a été généré. Vérifiez que l’application est installée sur un appareil physique.",
       );
     } catch (error) {
+      if (error?.cancelledByLogout) {
+        return;
+      }
       setNotificationStatus("Échec du diagnostic");
       setStatus(
         typeof formatNotificationDiagnosticError === "function"
@@ -252,8 +262,8 @@ export function UserSettingsModal({
         confirmLabel="Oui"
         destructive
         onCancel={() => setLogoutConfirmation(false)}
-        onConfirm={() => {
-          onLogout?.();
+        onConfirm={async () => {
+          await onLogout?.();
           return true;
         }}
       />
