@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  Alert,
   Modal,
   Pressable,
   ScrollView,
@@ -11,6 +10,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { formatAmount, listItems, request } from "../api";
 import { Loading } from "../components/Common";
+import { ConfirmationModal } from "../components/ConfirmationModal";
 import { useThemeStyles } from "../styles";
 
 const statusLabels = {
@@ -95,6 +95,7 @@ export function OrderDetailScreen({ apiUrl, token, orderId, role, onBack }) {
   const [reasonMode, setReasonMode] = useState("block");
   const [blockedReason, setBlockedReason] = useState("");
   const [resumeReason, setResumeReason] = useState("");
+  const [confirmation, setConfirmation] = useState(null);
   const isManager = [
     "admin",
     "director",
@@ -130,7 +131,7 @@ export function OrderDetailScreen({ apiUrl, token, orderId, role, onBack }) {
     [order?.status],
   );
   async function runAction(action, body = {}) {
-    if (saving) return;
+    if (saving) return false;
     setSaving(true);
     try {
       const updated = await request(
@@ -140,8 +141,10 @@ export function OrderDetailScreen({ apiUrl, token, orderId, role, onBack }) {
       );
       setOrder(updated);
       setError("");
+      return true;
     } catch (requestError) {
       setError(requestError.message);
+      return false;
     } finally {
       setSaving(false);
     }
@@ -192,18 +195,11 @@ export function OrderDetailScreen({ apiUrl, token, orderId, role, onBack }) {
             setReasonMode("resume");
             setBlockModal(true);
           } else if (action === "cancel") {
-            Alert.alert(
-              "Annuler la commande ?",
-              "Cette action est définitive.",
-              [
-                { text: "Garder", style: "cancel" },
-                {
-                  text: "Annuler la commande",
-                  style: "destructive",
-                  onPress: () => runAction(action),
-                },
-              ],
-            );
+            setConfirmation({
+              title: "Annuler la commande ?",
+              message: "Cette action est définitive.",
+              onConfirm: () => runAction(action),
+            });
           } else runAction(action);
         }}
       >
@@ -543,6 +539,16 @@ export function OrderDetailScreen({ apiUrl, token, orderId, role, onBack }) {
           </View>
         </View>
       </Modal>
+      <ConfirmationModal
+        visible={Boolean(confirmation)}
+        title={confirmation?.title}
+        message={confirmation?.message}
+        destructive
+        cancelLabel="Garder"
+        confirmLabel="Annuler la commande"
+        onCancel={() => setConfirmation(null)}
+        onConfirm={confirmation?.onConfirm}
+      />
     </ScrollView>
   );
 }

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  Alert,
   BackHandler,
   Modal,
   PanResponder,
@@ -24,6 +23,7 @@ import { OrdersDashboardScreen } from "./OrdersDashboardScreen";
 import { InvoiceDetailScreen } from "./InvoiceDetailScreen";
 import { NeedRequestsScreen } from "./NeedRequestsScreen";
 import { UserSettingsModal } from "../components/UserSettingsModal";
+import { ConfirmationModal } from "../components/ConfirmationModal";
 import { UserProfileModal } from "../components/UserProfileModal";
 import { useThemeStyles } from "../styles";
 import { listItems, request } from "../api";
@@ -59,6 +59,7 @@ export function WorkspaceScreen({
   const [profileOpen, setProfileOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
+  const [quitConfirmation, setQuitConfirmation] = useState(false);
   const [orderBadgeCount, setOrderBadgeCount] = useState(0);
   const [needRequestBadgeCount, setNeedRequestBadgeCount] = useState(0);
   const [dataSyncKey, setDataSyncKey] = useState(0);
@@ -180,18 +181,7 @@ export function WorkspaceScreen({
     setRoute(route.returnRoute || { type: "tab", view: "dashboard" });
   }
   function quitApplication() {
-    Alert.alert(
-      "Voulez-vous quitter ?",
-      "Votre session restera enregistrée sur cet appareil.",
-      [
-        { text: "Rester", style: "cancel" },
-        {
-          text: "Quitter",
-          style: "destructive",
-          onPress: () => BackHandler.exitApp(),
-        },
-      ],
-    );
+    setQuitConfirmation(true);
   }
   useEffect(() => {
     const subscription = BackHandler.addEventListener(
@@ -492,6 +482,19 @@ export function WorkspaceScreen({
           appVersion={appVersion}
           onLogout={onLogout}
           onClose={() => setSettingsOpen(false)}
+        />
+        <ConfirmationModal
+          visible={quitConfirmation}
+          title="Voulez-vous quitter ?"
+          message="Votre session restera enregistrée sur cet appareil."
+          cancelLabel="Rester"
+          confirmLabel="Quitter"
+          destructive
+          onCancel={() => setQuitConfirmation(false)}
+          onConfirm={() => {
+            BackHandler.exitApp();
+            return true;
+          }}
         />
         <UserProfileModal
           visible={profileOpen}
