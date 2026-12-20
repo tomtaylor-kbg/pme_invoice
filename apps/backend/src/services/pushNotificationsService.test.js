@@ -1,6 +1,38 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { sendNewOrderNotification } = require("./pushNotificationsService");
+const {
+  sendNewOrderNotification,
+  sendTestPushNotification
+} = require("./pushNotificationsService");
+const { createPushTokensRouter } = require("../routes/pushTokens");
+
+async function invokeTestPushRoute(prisma) {
+  const router = createPushTokensRouter({
+    prisma,
+    requireAuth: (req, _res, next) => {
+      req.user = { id: "user-1" };
+      next();
+    }
+  });
+  const routeLayer = router.stack.find((layer) => layer.route?.path === "/test");
+  const handler = routeLayer.route.stack[0].handle;
+  const response = { statusCode: 200, payload: undefined };
+  const res = {
+    status(code) {
+      response.statusCode = code;
+      return res;
+    },
+    json(payload) {
+      response.payload = payload;
+      return res;
+    }
+  };
+
+  await handler({ user: { id: "user-1" } }, res, (error) => {
+    throw error;
+  });
+  return response;
+}
 
 test("une adhésion historique order_operator utilise le rôle global pour notifier le gestionnaire", async (t) => {
   const sentUsers = [];
@@ -65,4 +97,92 @@ test("le rôle global n’accorde pas le rôle gestionnaire si l’utilisateur a
   await sendNewOrderNotification(prisma, { id: "order-1", number: "CMD-2026-0001", workspaceId: "bureau-a" });
 
   assert.deepEqual(sentUsers, []);
+});
+
+test("sendTestPushNotification ne désactive pas les tokens sur InvalidCredentials et compte uniquement les tickets ok", async (t) => {
+  const originalFetch = global.fetch;
+  const originalConsoleError = console.error;
+  const disabledUpdates = [];
+  t.after(() => {
+    global.fetch = originalFetch;
+    console.error = originalConsoleError;
+  });
+  console.error = () => {};
+  global.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      data: [
+        { status: "error", details: { error: "InvalidCredentials" }, message: "Invalid FCM credentials" },
+        { status: "error", details: { error: "DeviceNotRegistered" }, message: "Not registered" }
+      ]
+    })
+  });
+
+  const prisma = {
+    pushToken: {
+      findMany: async () => [
+        { token: "ExponentPushToken[token-1]" },
+        { token: "ExponentPushToken[token-2]" }
+      ],
+      updateMany: async (args) => {
+        disabledUpdates.push(args);
+        return { count: 1 };
+      }
+    }
+  };
+
+  const result = await sendTestPushNotification(prisma, "user-1");
+
+  assert.equal(result.totalTokens, 2);
+  assert.equal(result.sentCount, 0);
+  assert.equal(disabledUpdates.length, 1);
+  assert.deepEqual(disabledUpdates[0], {
+    where: { token: { in: ["ExponentPushToken[token-2]"] } },
+    data: { enabled: false }
+  });
+});
+
+test("POST /api/push-tokens/test renvoie 502 si aucun ticket Expo n'a réussi malgré un token enregistré", async (t) => {
+  const originalFetch = global.fetch;
+  const originalConsoleError = console.error;
+  t.after(() => {
+    global.fetch = originalFetch;
+    console.error = originalConsoleError;
+  });
+  console.error = () => {};
+  global.fetch = async (url, options) => {
+    if (String(url).startsWith("https://exp.host")) {
+      return {
+        ok: true,
+        json: async () => ({
+          data: [{ status: "error", details: { error: "InvalidCredentials" } }]
+        })
+      };
+    }
+    return originalFetch(url, options);
+  };
+
+  const prisma = {
+    pushToken: {
+      findMany: async () => [{ token: "ExponentPushToken[token-1]" }],
+      updateMany: async () => ({ count: 0 })
+    }
+  };
+
+  const response = await invokeTestPushRoute(prisma);
+
+  assert.equal(response.statusCode, 502);
+  assert.match(response.payload.message, /identifiants push/i);
+});
+
+test("POST /api/push-tokens/test renvoie 404 si aucun token n'est enregistré", async (t) => {
+  const prisma = {
+    pushToken: {
+      findMany: async () => []
+    }
+  };
+
+  const response = await invokeTestPushRoute(prisma);
+
+  assert.equal(response.statusCode, 404);
 });

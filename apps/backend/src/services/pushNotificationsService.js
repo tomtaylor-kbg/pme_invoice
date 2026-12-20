@@ -71,20 +71,89 @@ async function findWorkspaceUserIds(prisma, workspaceId, allowedRoles) {
   }).map(({ id }) => id);
 }
 
-async function sendPushNotification(prisma, userId, notification, data = {}) {
-  if (!userId || typeof fetch !== "function") return 0;
-  const tokens = await prisma.pushToken.findMany({ where: { userId, enabled: true }, select: { token: true } });
-  if (!tokens.length) return 0;
-  const response = await fetch(EXPO_PUSH_URL, {
-    method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/json" },
-    body: JSON.stringify(tokens.map(({ token }) => ({ to: token, sound: "default", ...notification, data, channelId: "orders", priority: "high" })))
+async function sendPushNotificationDetailed(prisma, userId, notification, data = {}) {
+  if (!userId || typeof fetch !== "function") {
+    return { totalTokens: 0, sentCount: 0, errors: [] };
+  }
+  const tokens = await prisma.pushToken.findMany({
+    where: { userId, enabled: true },
+    select: { token: true }
   });
-  if (!response.ok) throw new Error(`Expo Push API a répondu ${response.status}.`);
+  if (!tokens.length) {
+    return { totalTokens: 0, sentCount: 0, errors: [] };
+  }
+
+  let response;
+  try {
+    response = await fetch(EXPO_PUSH_URL, {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify(
+        tokens.map(({ token }) => ({
+          to: token,
+          sound: "default",
+          ...notification,
+          data,
+          channelId: "orders",
+          priority: "high"
+        }))
+      )
+    });
+  } catch (networkError) {
+    const error = new Error(`Impossible de joindre Expo Push API : ${networkError.message || networkError}`);
+    error.status = 502;
+    throw error;
+  }
+
+  if (!response.ok) {
+    const error = new Error(`Expo Push API a répondu ${response.status}.`);
+    error.status = 502;
+    throw error;
+  }
+
   const payload = await response.json().catch(() => ({}));
-  const invalidTokens = (payload.data || []).map((ticket, index) => ticket?.status === "error" && ["DeviceNotRegistered", "InvalidCredentials"].includes(ticket.details?.error) ? tokens[index]?.token : null).filter(Boolean);
-  if (invalidTokens.length) await prisma.pushToken.updateMany({ where: { token: { in: invalidTokens } }, data: { enabled: false } });
-  return tokens.length;
+  const tickets = Array.isArray(payload.data) ? payload.data : [];
+  const invalidTokens = [];
+  const errors = [];
+  let sentCount = 0;
+
+  tickets.forEach((ticket, index) => {
+    if (ticket?.status === "ok") {
+      sentCount += 1;
+      return;
+    }
+    if (ticket?.status === "error") {
+      const code = ticket.details?.error || "ExpoError";
+      errors.push({ code, message: ticket.message || "" });
+      if (code === "DeviceNotRegistered" && tokens[index]?.token) {
+        invalidTokens.push(tokens[index].token);
+      }
+    }
+  });
+
+  if (!tickets.length && Array.isArray(payload.errors) && payload.errors.length) {
+    payload.errors.forEach((item) => {
+      errors.push({ code: item?.code || "ExpoError", message: item?.message || "" });
+    });
+  }
+
+  if (invalidTokens.length) {
+    await prisma.pushToken.updateMany({
+      where: { token: { in: invalidTokens } },
+      data: { enabled: false }
+    });
+  }
+
+  if (errors.some((item) => item.code === "InvalidCredentials")) {
+    console.error("Expo Push API rejected server FCM/APNs credentials (InvalidCredentials); push tokens left enabled.");
+  }
+
+  return { totalTokens: tokens.length, sentCount, errors };
+}
+
+async function sendPushNotification(prisma, userId, notification, data = {}) {
+  const result = await sendPushNotificationDetailed(prisma, userId, notification, data);
+  return result.sentCount;
 }
 
 async function sendOrderNotification(prisma, order, operatorId, notification) {
@@ -92,7 +161,12 @@ async function sendOrderNotification(prisma, order, operatorId, notification) {
 }
 
 async function sendTestPushNotification(prisma, userId) {
-  return sendPushNotification(prisma, userId, { title: "Test de notification", body: "Les notifications push Ozotoo fonctionnent.", type: "test_notification" }, { type: "test_notification" });
+  return sendPushNotificationDetailed(
+    prisma,
+    userId,
+    { title: "Test de notification", body: "Les notifications push Ozotoo fonctionnent.", type: "test_notification" },
+    { type: "test_notification" }
+  );
 }
 
 async function sendOrderAssignmentNotification(prisma, order, operatorId) {
