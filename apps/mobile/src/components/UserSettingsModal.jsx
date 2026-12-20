@@ -9,6 +9,8 @@ import {
 import * as Notifications from "expo-notifications";
 import { getUserFacingError, request } from "../api";
 import {
+  formatNotificationDiagnosticError,
+  formatNotificationTestError,
   registerForPushNotifications,
   requestLocalNotificationPermission,
   sendTestPushNotification,
@@ -89,14 +91,17 @@ export function UserSettingsModal({
           ? "Activées · token enregistré"
           : "Locales activées uniquement",
       );
-      if (!pushToken)
-        setStatus(
-          "Diagnostic : aucun token distant n’a été généré. Vérifiez que l’application est installée sur un appareil physique.",
-        );
+      setStatus(
+        pushToken
+          ? "Diagnostic : appareil enregistré pour les notifications push."
+          : "Diagnostic : aucun token distant n’a été généré. Vérifiez que l’application est installée sur un appareil physique.",
+      );
     } catch (error) {
       setNotificationStatus("Échec du diagnostic");
       setStatus(
-        getUserFacingError(error),
+        typeof formatNotificationDiagnosticError === "function"
+          ? formatNotificationDiagnosticError(error)
+          : getUserFacingError(error),
       );
     }
   }
@@ -110,8 +115,15 @@ export function UserSettingsModal({
         "Diagnostic : la requête a été acceptée par le backend. Vérifiez l’arrivée de la notification sur l’appareil.",
       );
     } catch (error) {
-      setNotificationStatus(getUserFacingError(error));
-      setStatus(`Diagnostic du test : ${getUserFacingError(error)}`);
+      const formatted =
+        typeof formatNotificationTestError === "function"
+          ? formatNotificationTestError(error)
+          : {
+              statusLabel: "Échec du test",
+              detail: `Diagnostic du test : ${getUserFacingError(error)}`,
+            };
+      setNotificationStatus(formatted.statusLabel);
+      setStatus(formatted.detail);
     }
   }
 
