@@ -207,7 +207,7 @@ const baseStyles = StyleSheet.create({
   },
   avatarText: { color: "#126f5b", fontSize: 17, fontWeight: "800" },
   loading: { alignItems: "center", flex: 1, justifyContent: "center" },
-  loadingLogo: { height: 112, width: 112 },
+  loadingLogo: { borderRadius: 56, height: 112, width: 112 },
   loadingSpinner: { marginTop: 18 },
   unavailablePage: {
     flex: 1,
@@ -999,6 +999,7 @@ const sharedOverrides = {
     borderBottomWidth: 1,
     paddingVertical: 15,
   },
+  moreActionContent: { alignItems: "center", flexDirection: "row", gap: 12 },
   moreActionRow: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
   moreBadge: {
     alignItems: "center",
@@ -1009,6 +1010,7 @@ const sharedOverrides = {
     paddingVertical: 2,
   },
   moreBadgeText: { color: "#fff", fontSize: 11, fontWeight: "800" },
+  moreActionIcon: { color: "#2563eb" },
   moreActionText: { color: "#14211d", fontSize: 16, fontWeight: "700" },
   dataListRow: {
     alignItems: "center",
@@ -1486,6 +1488,7 @@ const darkOverrides = {
   settingsComingSoon: { borderBottomColor: "#374151" },
   moreSheet: { backgroundColor: "#1f2937" },
   moreAction: { borderBottomColor: "#374151" },
+  moreActionIcon: { color: "#93c5fd" },
   moreActionText: { color: "#f9fafb" },
   moreIcon: { color: "#cbd5e1" },
   orderStatus: { color: "#f59e0b" },

@@ -555,14 +555,20 @@ export function WorkspaceScreen({
                 style={styles.moreAction}
                 onPress={() => selectMore("clients")}
               >
-                <Text style={styles.moreActionText}>Clients</Text>
+                <View style={styles.moreActionContent}>
+                  <Ionicons name="people-outline" size={21} color={styles.moreActionIcon.color} />
+                  <Text style={styles.moreActionText}>Clients</Text>
+                </View>
               </Pressable>
-              {canAccessNeedRequests ? <Pressable style={styles.moreAction} onPress={() => selectMore("needRequests")}><View style={styles.moreActionRow}><Text style={styles.moreActionText}>États de besoins</Text>{needRequestBadgeCount > 0 ? <View style={styles.moreBadge}><Text style={styles.moreBadgeText}>{needRequestBadgeCount > 99 ? "99+" : needRequestBadgeCount}</Text></View> : null}</View></Pressable> : null}
+              {canAccessNeedRequests ? <Pressable style={styles.moreAction} onPress={() => selectMore("needRequests")}><View style={styles.moreActionRow}><View style={styles.moreActionContent}><Ionicons name="clipboard-outline" size={21} color={styles.moreActionIcon.color} /><Text style={styles.moreActionText}>États de besoins</Text></View>{needRequestBadgeCount > 0 ? <View style={styles.moreBadge}><Text style={styles.moreBadgeText}>{needRequestBadgeCount > 99 ? "99+" : needRequestBadgeCount}</Text></View> : null}</View></Pressable> : null}
               <Pressable
                 style={styles.moreAction}
                 onPress={() => selectMore("settings")}
               >
-                <Text style={styles.moreActionText}>Réglages</Text>
+                <View style={styles.moreActionContent}>
+                  <Ionicons name="settings-outline" size={21} color={styles.moreActionIcon.color} />
+                  <Text style={styles.moreActionText}>Réglages</Text>
+                </View>
               </Pressable>
             </View>
           </Pressable>
