@@ -26,7 +26,7 @@ export function Metric({ label, value }) {
     </View>
   );
 }
-export function ListRow({ title, subtitle, meta, leading, right, onPress }) {
+export function ListRow({ title, subtitle, meta, leading, right, onPress, style }) {
   const styles = useThemeStyles();
   const content = (
     <>
@@ -41,14 +41,14 @@ export function ListRow({ title, subtitle, meta, leading, right, onPress }) {
   );
   return onPress ? (
     <Pressable
-      style={styles.dataListRow}
+      style={[styles.dataListRow, style]}
       onPress={onPress}
       accessibilityRole="button"
     >
       {content}
     </Pressable>
   ) : (
-    <View style={styles.dataListRow}>{content}</View>
+    <View style={[styles.dataListRow, style]}>{content}</View>
   );
 }
 export function InvoiceSummary({ summary }) {

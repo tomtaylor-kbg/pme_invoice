@@ -60,6 +60,7 @@ export function WorkspaceScreen({
   const [moreOpen, setMoreOpen] = useState(false);
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [orderBadgeCount, setOrderBadgeCount] = useState(0);
+  const [needRequestBadgeCount, setNeedRequestBadgeCount] = useState(0);
   const [dataSyncKey, setDataSyncKey] = useState(0);
   const previousBadgeCount = useRef(null);
   const previousReadyCount = useRef(null);
@@ -69,6 +70,7 @@ export function WorkspaceScreen({
   const currentWorkspace =
     workspaces.find((workspace) => workspace.id === workspaceId) ||
     workspaces[0];
+  const canAccessNeedRequests = ["admin", "director", "cashier"].includes(user?.role);
   async function refreshOrderBadge() {
     try {
       const path =
@@ -133,11 +135,25 @@ export function WorkspaceScreen({
       setOrderBadgeCount(0);
     }
   }
+  async function refreshNeedRequestBadge() {
+    if (!canAccessNeedRequests) return;
+    try {
+      const payload = await request(apiUrl, "/api/need-requests", { token });
+      setNeedRequestBadgeCount(listItems(payload).filter((record) => record.status === "submitted").length);
+    } catch {
+      setNeedRequestBadgeCount(0);
+    }
+  }
   useEffect(() => {
     refreshOrderBadge();
     const timer = setInterval(refreshOrderBadge, 15000);
     return () => clearInterval(timer);
   }, [apiUrl, token, user?.id, user?.role, workspaceId, notificationOrderId]);
+  useEffect(() => {
+    refreshNeedRequestBadge();
+    const timer = setInterval(refreshNeedRequestBadge, 15000);
+    return () => clearInterval(timer);
+  }, [apiUrl, token, user?.id, user?.role, workspaceId, canAccessNeedRequests]);
   function openInvoice(invoice) {
     const invoiceId = invoice?.id || invoice?.invoiceId;
     if (invoiceId) setRoute({ type: "invoice", invoiceId, returnRoute: route });
@@ -155,6 +171,11 @@ export function WorkspaceScreen({
       onNotificationHandled?.();
     }
   }, [notificationOrderId]);
+  useEffect(() => {
+    if (route.type === "tab" && route.view === "needRequests" && !canAccessNeedRequests) {
+      setRoute({ type: "tab", view: "dashboard" });
+    }
+  }, [route.type, route.view, canAccessNeedRequests]);
   function goBack() {
     setRoute(route.returnRoute || { type: "tab", view: "dashboard" });
   }
@@ -248,7 +269,7 @@ export function WorkspaceScreen({
           />
         ),
         cash: <CashScreen apiUrl={apiUrl} token={token} />,
-        needRequests: <NeedRequestsScreen apiUrl={apiUrl} token={token} role={user?.role} />,
+        needRequests: <NeedRequestsScreen apiUrl={apiUrl} token={token} role={user?.role} onPendingCountChange={setNeedRequestBadgeCount} />,
       }[view]
     );
   const title =
@@ -286,7 +307,7 @@ export function WorkspaceScreen({
     setMoreOpen(false);
     if (action === "clients" && user?.role !== "order_operator")
       setRoute({ type: "tab", view: "clients" });
-    if (action === "needRequests" && user?.role !== "order_operator")
+    if (action === "needRequests" && canAccessNeedRequests)
       setRoute({ type: "tab", view: "needRequests" });
     if (action === "settings") setSettingsOpen(true);
   }
@@ -420,7 +441,7 @@ export function WorkspaceScreen({
               >
                 <Text style={styles.moreActionText}>Clients</Text>
               </Pressable>
-              {user?.role !== "order_operator" ? <Pressable style={styles.moreAction} onPress={() => selectMore("needRequests")}><Text style={styles.moreActionText}>États de besoins</Text></Pressable> : null}
+              {canAccessNeedRequests ? <Pressable style={styles.moreAction} onPress={() => selectMore("needRequests")}><View style={styles.moreActionRow}><Text style={styles.moreActionText}>États de besoins</Text>{needRequestBadgeCount > 0 ? <View style={styles.moreBadge}><Text style={styles.moreBadgeText}>{needRequestBadgeCount > 99 ? "99+" : needRequestBadgeCount}</Text></View> : null}</View></Pressable> : null}
               <Pressable
                 style={styles.moreAction}
                 onPress={() => selectMore("settings")}
