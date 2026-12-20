@@ -6,7 +6,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { listItems, request, formatAmount } from "../api";
+import { getUserFacingError, listItems, request, formatAmount } from "../api";
 import { ListRow, Loading, SectionTitle } from "../components/Common";
 import { PaginationControls } from "../components/PaginationControls";
 import { useTheme, useThemeStyles } from "../styles";
@@ -85,7 +85,7 @@ export function OrdersScreen({ apiUrl, token, onOrderPress, syncKey = 0 }) {
       setPage(targetPage);
       setError("");
     } catch (requestError) {
-      setError(requestError.message);
+      setError(getUserFacingError(requestError));
     } finally {
       setLoading(false);
       setRefreshing(false);

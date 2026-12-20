@@ -8,7 +8,7 @@ import {
   View,
 } from "react-native";
 import * as Notifications from "expo-notifications";
-import { request } from "../api";
+import { getUserFacingError, request } from "../api";
 import {
   registerForPushNotifications,
   requestLocalNotificationPermission,
@@ -67,7 +67,7 @@ export function UserSettingsModal({
       onUserChange?.(refreshedUser);
       setStatus("Synchronisation terminée.");
     } catch (error) {
-      setStatus(error.message);
+      setStatus(getUserFacingError(error));
     }
   }
 
@@ -102,8 +102,7 @@ export function UserSettingsModal({
     } catch (error) {
       setNotificationStatus("Échec du diagnostic");
       setStatus(
-        error.message ||
-          "Erreur inconnue lors de l’activation des notifications.",
+        getUserFacingError(error),
       );
     }
   }
@@ -117,10 +116,8 @@ export function UserSettingsModal({
         "Diagnostic : la requête a été acceptée par le backend. Vérifiez l’arrivée de la notification sur l’appareil.",
       );
     } catch (error) {
-      setNotificationStatus(error.message || "Test indisponible");
-      setStatus(
-        `Diagnostic du test : ${error.message || "requête impossible"}`,
-      );
+      setNotificationStatus(getUserFacingError(error));
+      setStatus(`Diagnostic du test : ${getUserFacingError(error)}`);
     }
   }
 

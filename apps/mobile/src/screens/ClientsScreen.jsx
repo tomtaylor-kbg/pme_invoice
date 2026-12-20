@@ -7,7 +7,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { cacheKey, listItems, request } from "../api";
+import { cacheKey, getUserFacingError, listItems, request } from "../api";
 import { ListRow, Loading, SectionTitle } from "../components/Common";
 import { useThemeStyles } from "../styles";
 import { getCachedJson, setCachedJson } from "../storage";
@@ -42,7 +42,7 @@ export function ClientsScreen({ apiUrl, token, onClientPress }) {
       await setCachedJson(makeCacheKey(path), data);
       setError("");
     } catch (e) {
-      setError(e.message);
+      setError(getUserFacingError(e));
     } finally {
       setLoading(false);
       setRefreshing(false);

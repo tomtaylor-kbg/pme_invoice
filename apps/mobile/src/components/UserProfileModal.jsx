@@ -8,7 +8,7 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { request } from "../api";
+import { getUserFacingError, request } from "../api";
 import { useTheme, useThemeStyles } from "../styles";
 
 const roleLabels = {
@@ -67,7 +67,7 @@ export function UserProfileModal({
       setNewPassword("");
       setStatus("Profil enregistré.");
     } catch (error) {
-      setStatus(error.message);
+      setStatus(getUserFacingError(error));
     } finally {
       setSaving(false);
     }

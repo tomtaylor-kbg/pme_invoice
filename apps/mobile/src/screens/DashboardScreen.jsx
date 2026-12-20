@@ -6,7 +6,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { cacheKey, formatAmount, request } from "../api";
+import { cacheKey, formatAmount, getUserFacingError, request } from "../api";
 import {
   InvoiceRows,
   Loading,
@@ -51,7 +51,7 @@ export function DashboardScreen({
       await setCachedJson(key, fresh);
       setError("");
     } catch (requestError) {
-      setError(requestError.message);
+      setError(getUserFacingError(requestError));
     } finally {
       setLoading(false);
     }

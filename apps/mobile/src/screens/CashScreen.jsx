@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
-import { formatAmount, listItems, request } from "../api";
+import { formatAmount, getUserFacingError, listItems, request } from "../api";
 import { ListRow, Loading, SectionTitle } from "../components/Common";
 import { PaginationControls } from "../components/PaginationControls";
 import { useThemeStyles } from "../styles";
@@ -77,7 +77,7 @@ export function CashScreen({ apiUrl, token }) {
         setData({ session, daily, monthly, history: listItems(history) });
         setHistoryPagination(history.pagination || null);
       })
-      .catch((requestError) => setError(requestError.message))
+      .catch((requestError) => setError(getUserFacingError(requestError)))
       .finally(() => setLoading(false));
   }, [apiUrl, token, historyPage]);
   if (loading) return <Loading />;

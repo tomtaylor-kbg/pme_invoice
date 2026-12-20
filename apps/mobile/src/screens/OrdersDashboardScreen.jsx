@@ -7,7 +7,7 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { cacheKey, listItems, request } from "../api";
+import { cacheKey, getUserFacingError, listItems, request } from "../api";
 import { ListRow, Loading, SectionTitle } from "../components/Common";
 import { useTheme, useThemeStyles } from "../styles";
 import { getCachedJson, setCachedJson } from "../storage";
@@ -185,7 +185,7 @@ export function OrdersDashboardScreen({
       }
       setError("");
     } catch (requestError) {
-      setError(requestError.message);
+      setError(getUserFacingError(requestError));
     } finally {
       if (!silent) {
         setLoading(false);
@@ -213,7 +213,7 @@ export function OrdersDashboardScreen({
       );
       setHistoryItems(listItems(payload));
     } catch (requestError) {
-      setError(requestError.message);
+      setError(getUserFacingError(requestError));
     } finally {
       setHistoryLoading(false);
     }

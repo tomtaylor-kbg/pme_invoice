@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { request } from "../api";
+import { getUserFacingError, request } from "../api";
 import { setStoredValue } from "../storage";
 import { useTheme, useThemeStyles } from "../styles";
 
@@ -42,12 +42,10 @@ export function LoginScreen({ apiUrl, tokenKey, onLogin, onThemeChange }) {
     } catch (requestError) {
       setError(
         requestError.message.includes("session mobile")
-          ? requestError.message
+          ? "Le serveur n’a pas fourni de session mobile."
           : requestError.status === 401
             ? "Nom d’utilisateur ou mot de passe incorrect."
-            : requestError.status
-              ? requestError.message
-              : "Impossible de joindre le serveur. Vérifiez votre connexion Internet et réessayez.",
+            : getUserFacingError(requestError),
       );
     } finally {
       setLoading(false);

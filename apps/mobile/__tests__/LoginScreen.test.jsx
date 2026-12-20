@@ -4,6 +4,10 @@ import { request } from "../src/api";
 
 jest.mock("../src/api", () => ({
   request: jest.fn(),
+  getUserFacingError: (error) =>
+    error?.kind === "network"
+      ? "Impossible de joindre le serveur. Vérifiez votre connexion Internet et réessayez."
+      : "Une erreur est survenue. Veuillez réessayer.",
 }));
 
 jest.mock("../src/storage", () => ({
@@ -25,7 +29,7 @@ describe("LoginScreen errors", () => {
   });
 
   test("explains that the server is unreachable instead of reporting bad credentials", async () => {
-    request.mockRejectedValueOnce(new Error("network unavailable"));
+    request.mockRejectedValueOnce({ kind: "network", message: "network unavailable" });
     const { getByText } = await render(
       <LoginScreen
         apiUrl="https://api.example.test"

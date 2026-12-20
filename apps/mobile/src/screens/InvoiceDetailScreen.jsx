@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { formatAmount, request } from "../api";
+import { formatAmount, getUserFacingError, request } from "../api";
 import {
   getInvoicePaymentStatus,
   invoiceStatusLabels,
@@ -57,7 +57,7 @@ export function InvoiceDetailScreen({ apiUrl, token, invoiceId, onBack }) {
     }
     request(apiUrl, `/api/invoices/${encodeURIComponent(invoiceId)}`, { token })
       .then((result) => active && setInvoice(result))
-      .catch((requestError) => active && setError(requestError.message))
+      .catch((requestError) => active && setError(getUserFacingError(requestError)))
       .finally(() => active && setInvoice((current) => current || undefined));
     return () => {
       active = false;

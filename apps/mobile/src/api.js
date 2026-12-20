@@ -37,6 +37,7 @@ export async function request(
       `Réseau : impossible de joindre ${url}. ${error.message || error}`,
     );
     networkError.kind = "network";
+    networkError.technicalMessage = networkError.message;
     throw networkError;
   }
   const payload = await response.json().catch(() => ({}));
@@ -45,10 +46,27 @@ export async function request(
       `API ${response.status} sur ${path} : ${payload.message || "la requête a été refusée"}`,
     );
     error.status = response.status;
+    error.path = path;
+    error.apiMessage = payload.message || "";
+    error.technicalMessage = error.message;
     if (response.status >= 500) error.kind = "service";
     throw error;
   }
   return payload;
+}
+
+export function getUserFacingError(error = {}) {
+  if (error?.status === 403) {
+    return "Vous n'avez pas accès à cette fonctionnalité.";
+  }
+  const apiMessage = String(error?.apiMessage || error?.message || "").toLowerCase();
+  if (error?.status === 409 && apiMessage.includes("session de caisse")) {
+    return "Aucune session de caisse ouverte. Ouvrez une session de caisse pour valider et décaisser cet état de besoins.";
+  }
+  if (error?.kind === "network") {
+    return "Impossible de joindre le serveur. Vérifiez votre connexion et réessayez.";
+  }
+  return "Une erreur est survenue. Veuillez réessayer.";
 }
 export function listItems(payload) {
   return (
