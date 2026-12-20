@@ -63,6 +63,7 @@ export function WorkspaceScreen({
   const [quitConfirmation, setQuitConfirmation] = useState(false);
   const [orderBadgeCount, setOrderBadgeCount] = useState(0);
   const [needRequestBadgeCount, setNeedRequestBadgeCount] = useState(0);
+  const [notificationWorkspaceMessage, setNotificationWorkspaceMessage] = useState("");
   const [dataSyncKey, setDataSyncKey] = useState(0);
   const previousBadgeCount = useRef(null);
   const previousReadyCount = useRef(null);
@@ -178,9 +179,17 @@ export function WorkspaceScreen({
       id: notificationOrderId,
       workspaceId: null,
     };
-    const intentKey = `${intent.type}:${intent.id}`;
+    const intentKey = `${intent.type}:${intent.id}:${intent.workspaceId || ""}`;
     if (!intent.id || handledNotificationKey.current === intentKey) return;
     handledNotificationKey.current = intentKey;
+    if (intent.workspaceId && intent.workspaceId !== workspaceId) {
+      setNotificationWorkspaceMessage(
+        "Cette notification concerne un autre Bureau. Sélectionnez ce Bureau pour consulter son contenu.",
+      );
+      onNotificationHandled?.();
+      return;
+    }
+    setNotificationWorkspaceMessage("");
     if (intent.type === "order") {
       openOrder({ id: intent.id });
       onNotificationHandled?.();
@@ -398,6 +407,9 @@ export function WorkspaceScreen({
           </View>
         </View>
         <View style={styles.viewArea} {...swipeResponder.panHandlers}>
+          {notificationWorkspaceMessage ? (
+            <Text style={styles.error}>{notificationWorkspaceMessage}</Text>
+          ) : null}
           {content}
         </View>
         {route.type === "tab" ? (

@@ -107,4 +107,20 @@ describe("WorkspaceScreen notification destinations", () => {
     expect(view.queryByText("need-section:need-1")).toBeNull();
     expect(onNotificationHandled).toHaveBeenCalledTimes(1);
   });
+
+  test("refuse une notification d'un autre Bureau sans changer de Bureau", async () => {
+    const onNotificationHandled = jest.fn();
+    const view = await render(
+      <WorkspaceScreen
+        {...props({
+          notificationIntent: { type: "order", id: "order-other", workspaceId: "workspace-2" },
+          onNotificationHandled,
+        })}
+      />,
+    );
+
+    await waitFor(() => expect(view.getByText(/Cette notification concerne un autre Bureau/i)).toBeTruthy());
+    expect(view.queryByText("order-detail:order-other")).toBeNull();
+    expect(onNotificationHandled).toHaveBeenCalledTimes(1);
+  });
 });

@@ -2,6 +2,11 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const {
   sendNewOrderNotification,
+  sendOrderAssignmentNotification,
+  sendOrderResumeNotification,
+  sendOrderStatusNotification,
+  sendNeedRequestSubmittedNotification,
+  sendCashSessionNotification,
   sendTestPushNotification
 } = require("./pushNotificationsService");
 const { createPushTokensRouter } = require("../routes/pushTokens");
@@ -107,6 +112,41 @@ test("le rôle global n’accorde pas le rôle gestionnaire si l’utilisateur a
 
   assert.equal(userQuery.where.status, "active");
   assert.deepEqual(sentUsers, []);
+});
+
+test("transmet workspaceId dans les payloads métier sans perdre les identifiants", async (t) => {
+  const payloads = [];
+  const originalFetch = global.fetch;
+  t.after(() => { global.fetch = originalFetch; });
+  global.fetch = async (_url, options) => {
+    payloads.push(...JSON.parse(options.body).map(({ data }) => data));
+    return { ok: true, json: async () => ({ data: [{ status: "ok" }] }) };
+  };
+  const prisma = {
+    user: {
+      findMany: async () => [{ id: "recipient-1", role: "admin", memberships: [{ workspaceId: "bureau-a", role: "admin" }] }],
+    },
+    pushToken: { findMany: async ({ where }) => [{ token: `ExpoPushToken[${where.userId}]` }] },
+  };
+  const order = { id: "order-1", number: "CMD-2026-0001", workspaceId: "bureau-a" };
+
+  await sendOrderAssignmentNotification(prisma, order, "recipient-1");
+  await sendOrderResumeNotification(prisma, order, "recipient-1");
+  await sendOrderStatusNotification(prisma, order, "recipient-1", "completed", "terminée");
+  await sendNewOrderNotification(prisma, order);
+  await sendNeedRequestSubmittedNotification(prisma, { id: "need-1", number: "EB-2026-00001", workspaceId: "bureau-a" });
+  await sendCashSessionNotification(prisma, { id: "session-open", workspaceId: "bureau-a", businessDate: "2026-12-20", currency: "USD" }, "opened");
+  await sendCashSessionNotification(prisma, { id: "session-closed", workspaceId: "bureau-a", businessDate: "2026-12-20", closingBalances: { USD: 10 } }, "closed");
+
+  assert.deepEqual(payloads, [
+    { type: "order_assigned", orderId: "order-1", workspaceId: "bureau-a" },
+    { type: "order_resumed", orderId: "order-1", workspaceId: "bureau-a" },
+    { type: "order_completed", orderId: "order-1", workspaceId: "bureau-a" },
+    { type: "order_created", orderId: "order-1", workspaceId: "bureau-a" },
+    { type: "need_request_submitted", needRequestId: "need-1", workspaceId: "bureau-a" },
+    { type: "cash_session_opened", sessionId: "session-open", workspaceId: "bureau-a" },
+    { type: "cash_session_closed", sessionId: "session-closed", workspaceId: "bureau-a" },
+  ]);
 });
 
 test("filtre les tokens directs sur le statut actif du propriétaire", async () => {

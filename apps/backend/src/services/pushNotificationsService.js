@@ -159,7 +159,7 @@ async function sendPushNotification(prisma, userId, notification, data = {}) {
 }
 
 async function sendOrderNotification(prisma, order, operatorId, notification) {
-  return sendPushNotification(prisma, operatorId, notification, { type: notification.type, orderId: order.id });
+  return sendPushNotification(prisma, operatorId, notification, { type: notification.type, orderId: order.id, workspaceId: order.workspaceId || null });
 }
 
 async function sendTestPushNotification(prisma, userId) {
@@ -216,7 +216,7 @@ async function sendNeedRequestSubmittedNotification(prisma, needRequest, exclude
     needRequest.workspaceId,
     ["admin", "director"],
     { title: "État de besoins soumis", body: `${needRequest.number} a été soumis pour validation.`, type: "need_request_submitted" },
-    { type: "need_request_submitted", needRequestId: needRequest.id },
+    { type: "need_request_submitted", needRequestId: needRequest.id, workspaceId: needRequest.workspaceId || null },
     excludedUserId
   );
 }
@@ -234,7 +234,7 @@ async function sendCashSessionNotification(prisma, session, action, excludedUser
     session.workspaceId,
     ["admin", "director", "cashier"],
     { title: `Session de caisse ${label}`, body: `La caisse du ${date} a été ${label}.${balances}`, type: `cash_session_${action}` },
-    { type: `cash_session_${action}`, sessionId: session.id },
+    { type: `cash_session_${action}`, sessionId: session.id, workspaceId: session.workspaceId || null },
     excludedUserId
   );
 }
