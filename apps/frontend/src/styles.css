@@ -4526,6 +4526,12 @@ tbody tr:hover {
   letter-spacing: -.03em;
 }
 
+.cash-register-balance .cash-register-opening-balance {
+  color: var(--muted);
+  font-size: 1.05rem;
+  letter-spacing: -.02em;
+}
+
 .cash-register-movements {
   padding: 0 24px 8px;
 }
