@@ -83,8 +83,19 @@ async function getDailyReport(prisma, user, value = new Date(), workspaceId) {
   const day = businessDate(value);
   const nextDay = new Date(day);
   nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+  const previous = await prisma.cashRegisterSession.findFirst({
+    where: { workspaceId, status: "closed", businessDate: { lt: day } },
+    orderBy: [{ businessDate: "desc" }, { closedAt: "desc" }],
+    select: { businessDate: true, currency: true, closingBalance: true, closingBalances: true }
+  });
   const sessions = await prisma.cashRegisterSession.findMany({ where: { workspaceId, OR: [{ businessDate: day }, { movements: { some: { createdAt: { gte: day, lt: nextDay } } } }] }, orderBy: { openedAt: "asc" }, include });
-  const report = { date: businessDateLabel(day), sessions: sessions.map(serializeSession), totals: {}, inTotals: {}, outTotals: {}, depositTotals: {}, conversionTotals: {}, netTotals: {} };
+  const carryForward = previous ? {
+    sourceDate: businessDateLabel(previous.businessDate),
+    balances: previous.closingBalances && typeof previous.closingBalances === "object"
+      ? Object.fromEntries(Object.entries(previous.closingBalances).map(([currency, amount]) => [String(currency).toUpperCase(), Number(amount || 0)]))
+      : { [previous.currency || "USD"]: Number(previous.closingBalance || 0) }
+  } : null;
+  const report = { date: businessDateLabel(day), carryForward, sessions: sessions.map(serializeSession), totals: {}, inTotals: {}, outTotals: {}, depositTotals: {}, conversionTotals: {}, netTotals: {} };
   for (const session of report.sessions) {
     for (const [currency, amount] of Object.entries(session.expectedBalances || {})) {
       report.totals[currency] = Number(report.totals[currency] || 0) + Number(amount || 0);

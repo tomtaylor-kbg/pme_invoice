@@ -4764,6 +4764,34 @@ tbody tr:hover {
   font-size: 1.2rem;
 }
 
+.cash-carry-forward-table {
+  overflow-x: auto;
+}
+
+.cash-carry-forward-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: center;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.cash-carry-forward-row:last-child {
+  border-bottom: 0;
+}
+
+.cash-carry-forward-row > :last-child {
+  text-align: right;
+}
+
+.cash-carry-forward-head {
+  color: var(--muted);
+  font-size: .72rem;
+  font-weight: 750;
+  text-transform: uppercase;
+}
+
 .report-period-navigation {
   display: flex;
   align-items: end;
