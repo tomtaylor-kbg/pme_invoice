@@ -5,9 +5,10 @@ import { ListRow, Loading, SectionTitle } from "../components/Common";
 import { PaginationControls } from "../components/PaginationControls";
 import { useThemeStyles } from "../styles";
 
-function CashSummary({ daily }) {
+function CashSummary({ daily, session }) {
   const styles = useThemeStyles();
   const currencies = ["USD", "CDF"];
+  const openingBalances = session?.openingBalances || daily?.carryForward?.balances || {};
   const hasDeposits = Object.values(daily?.depositTotals || {}).some(
     (amount) => Number(amount || 0) > 0,
   );
@@ -17,6 +18,12 @@ function CashSummary({ daily }) {
       {currencies.map((currency) => (
         <View key={currency} style={styles.cashCurrencyBlock}>
           <Text style={styles.cashCurrencyTitle}>{currency}</Text>
+          <View style={styles.reportRow}>
+            <Text style={styles.muted}>Report / fonds de départ</Text>
+            <Text style={styles.cashOpeningAmount}>
+              {formatAmount(openingBalances[currency] || 0, currency)}
+            </Text>
+          </View>
           <View style={styles.reportRow}>
             <Text style={styles.muted}>Encaissements</Text>
             <Text style={styles.rowAmount}>
@@ -43,6 +50,32 @@ function CashSummary({ daily }) {
               {formatAmount(daily?.totals?.[currency] || 0, currency)}
             </Text>
           </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function ExternalDeposits({ daily }) {
+  const styles = useThemeStyles();
+  const deposits = (daily?.sessions || []).flatMap((session) =>
+    (session.movements || []).filter((movement) =>
+      Boolean(movement.cashDepositId || movement.cashDisbursement?.kind === "external_deposit"),
+    ),
+  );
+  if (!deposits.length) return null;
+  return (
+    <View style={styles.reportCard}>
+      <Text style={styles.reportTitle}>Versements externes</Text>
+      {deposits.map((deposit, index) => (
+        <View style={styles.reportRow} key={deposit.id || `${deposit.createdAt}-${index}`}>
+          <View style={styles.rowBody}>
+            <Text style={styles.rowTitle}>{deposit.description || "Versement externe"}</Text>
+            <Text style={styles.muted}>Versement externe</Text>
+          </View>
+          <Text style={styles.cashDepositAmount}>
+            {formatAmount(deposit.amount, deposit.currency)}
+          </Text>
         </View>
       ))}
     </View>
@@ -139,7 +172,8 @@ export function CashScreen({ apiUrl, token, notificationSessionId, onNotificatio
             : "Aucune session de caisse ouverte."}
         </Text>
       </View>
-      <CashSummary daily={data?.daily} />
+      <CashSummary daily={data?.daily} session={data?.session} />
+      <ExternalDeposits daily={data?.daily} />
       <View style={styles.reportCard}>
         <Text style={styles.reportTitle}>Solde net du mois</Text>
         {Object.entries(data?.monthly?.netTotals || {}).map(

@@ -14,6 +14,8 @@ jest.mock("../src/api", () => ({
         depositTotals: { USD: 30 },
         netTotals: { USD: -5 },
         totals: { USD: 25 },
+        carryForward: { balances: { USD: 100 } },
+        sessions: [{ movements: [{ id: "deposit-1", amount: 30, currency: "USD", cashDepositId: "deposit-1", description: "Versement VER-2026-00001 · banque" }] }],
       });
     }
     if (path.startsWith("/api/cash-register/reports/monthly")) {
@@ -32,7 +34,11 @@ describe("CashScreen", () => {
     await waitFor(() => expect(getByText("Synthèse du jour")).toBeTruthy());
 
     expect(getAllByText("Versements")).toHaveLength(2);
-    expect(getByText("30 USD")).toBeTruthy();
+    expect(getAllByText("Report / fonds de départ")).toHaveLength(2);
+    expect(getByText("100 USD")).toBeTruthy();
+    expect(getByText("Versements externes")).toBeTruthy();
+    expect(getByText("Versement VER-2026-00001 · banque")).toBeTruthy();
+    expect(getAllByText("30 USD")).toHaveLength(2);
     expect(getAllByText("Solde")).toHaveLength(2);
     expect(getAllByText("25 USD")).toHaveLength(2);
     expect(queryByText("-5 USD")).toBeNull();
